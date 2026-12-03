@@ -1,6 +1,7 @@
 package com.tibatech.gptmax.core.guardrails
 
 import com.tibatech.gptmax.core.agent.AgentStep
+import com.tibatech.gptmax.core.agent.CapabilityClassifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,10 +30,16 @@ class ApprovalGate(private val autoApprove: suspend () -> Boolean) {
      * execution — run_command always requires an explicit human decision,
      * because running external processes is the one irreversible action
      * whose effects no journal can roll back.
+     *
+     * Phase 7 (external-review roadmap M5): the rule is now DERIVED from
+     * [CapabilityClassifier] instead of a hard-coded tool name — auto-approve
+     * covers pure READ and journaled WRITE steps only, and NEVER command
+     * execution, network/publish/credential/merge actions or UNKNOWN tools.
+     * A future tool cannot bypass the gate by being missing from a list.
      */
     suspend fun request(step: AgentStep, diffPreview: String): Boolean {
         val auto = runCatching { autoApprove() }.getOrDefault(false)
-        if (auto && step.tool != "run_command") return true
+        if (auto && CapabilityClassifier.autoApproveMayCover(step.tool)) return true
         return suspendCancellableCoroutine { cont ->
             continuation = cont
             _pending.value = ApprovalRequest(step, diffPreview)

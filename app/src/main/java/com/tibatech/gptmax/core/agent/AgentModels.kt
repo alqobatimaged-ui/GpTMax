@@ -112,10 +112,11 @@ object PlanParser {
                     // through the user approval gate before execution.
                     // Phase 5: patch_file is write-class too (approval +
                     // journal), and its diff preview is the patch itself.
-                    isWrite = tool == "write_file" ||
-                        tool == "patch_file" ||
-                        tool == "delete_file" ||
-                        tool == "run_command",
+                    // Phase 7: the gate set is DERIVED, not listed — every
+                    // step that is not pure READ/WRITE (command execution,
+                    // network/publish/credential/merge, unknown tools) is
+                    // approval-gated, fail-closed.
+                    isWrite = !CapabilityClassifier.autoApproveMayCover(tool),
                 )
             }.filter { it.tool.isNotBlank() }
         }.getOrDefault(emptyList())

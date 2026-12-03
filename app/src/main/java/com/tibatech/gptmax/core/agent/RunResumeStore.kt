@@ -194,7 +194,10 @@ fun ResumableRun.toAgentSteps(): List<AgentStep> = steps.map {
         tool = it.tool,
         argsJson = it.argsJson,
         description = it.description,
-        isWrite = it.isWrite,
+        // Phase 7: re-derive against the CURRENT classifier — a snapshot
+        // written by an older build cannot carry an un-gated step past a
+        // gate the current build would demand (fail-closed on resume).
+        isWrite = it.isWrite || !CapabilityClassifier.autoApproveMayCover(it.tool),
     ).apply {
         status = runCatching { AgentStep.Status.valueOf(it.status) }
             .getOrDefault(AgentStep.Status.PENDING)

@@ -412,7 +412,11 @@ class AgentCore(
         // Phase 5: the patch IS the preview — the user approves exact hunks,
         // not a vague description of an edit.
         "patch_file" -> "PATCH ${argValue(step, "path")}\n" + argValue(step, "diff").take(1200)
-        else -> "WRITE ${argValue(step, "path")}\n" + argValue(step, "content").take(600)
+        "write_file" -> "WRITE ${argValue(step, "path")}\n" + argValue(step, "content").take(600)
+        // Phase 7: capability-gated future tools (network/publish/credential/
+        // merge) and any unknown tool — the preview shows the raw plan args
+        // instead of a misleading WRITE label.
+        else -> "${step.tool.uppercase()} " + step.argsJson.take(600)
     }
 
     /**
