@@ -67,5 +67,7 @@ semantics.
 
 - App-private snapshot strategy / project pinning of every subsystem
   (ROADMAP M2) — next data-safety step.
-- SHA-256 model download verification, local-only network mode, HTTP
-  cancellation binding (release-gate items).
+- ~~SHA-256 model download verification~~ — now implemented in
+  `ModelRepository.download` (stream-hash + verify before finalize, see
+  docs/PLAY-RELEASE.md). Local-only network mode and HTTP cancellation
+  binding remain open release-gate items.

@@ -9,12 +9,13 @@ changes — Play policy requires the declarations to be truthful.
 
 | Requirement | Status | Where |
 |---|---|---|
-| Target API level | targetSdk 35 (meets current Play requirement) | `app/build.gradle.kts` |
+| Target API level | targetSdk 36 (Android 16 — Play requires API 36 for new apps and updates since Aug 31, 2026) | `app/build.gradle.kts` |
 | Min SDK | 26 (Android 8.0) | `app/build.gradle.kts` |
 | Permission minimization | Only `INTERNET`; unused `POST_NOTIFICATIONS` removed | `app/src/main/AndroidManifest.xml` |
 | Sensitive permissions | None (no location/contacts/camera/mic/storage) | manifest |
 | File access | Scoped SAF user grant only (no `MANAGE_EXTERNAL_STORAGE`) | `WorkspaceRepository` |
 | Release build passes CI | R8/minified `assembleRelease` gate green | CI `release` job |
+| Model download integrity | SHA-256 verified against catalog (LFS `oid`) before the file is finalized; corrupted artifacts never reach the engine | `ModelRepository.kt` |
 | Privacy policy URL | `landing/privacy-policy.html` (host on Vercel — see `landing/README.md`) | Play Console → App content |
 | No committed secrets | CI-enforced repo quality checks; API keys live in user DataStore only | `.github/workflows/repository-quality.yml` |
 | Data deleted on uninstall | All user data is app-private; `allowBackup=false` | manifest |
@@ -93,7 +94,5 @@ template:
 
 ## 6. Known honest limitations (keep in listing/known-issues)
 
-- No SHA-256 verification of downloaded model files yet (release-gate item
-  on the roadmap); downloads are direct HTTPS from huggingface.co.
 - Device test matrix still small — CI emulator gate covers x86_64; real
   ARM64 device smoke test documented in `docs/m1-device-validation.md`.

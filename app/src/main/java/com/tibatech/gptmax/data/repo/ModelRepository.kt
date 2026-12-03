@@ -8,10 +8,13 @@ import kotlinx.coroutines.flow.flowOn
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 
 /**
- * GGUF model catalog + downloader. Sizes are the Q4_K_M artifacts; download
- * goes to app-private storage (`files/models`), no storage permission needed.
+ * GGUF model catalog + downloader. Sizes are the exact LFS byte counts of the
+ * Q4_K_M artifacts (HuggingFace `tree` API), and `sha256` is the LFS `oid` of
+ * the same file — every download is verified against it before the file is
+ * finalized (release gate; see docs/PLAY-RELEASE.md).
  *
  * The catalog matches the report's on-device tiering:
  *   0.5B instant assistant -> 1.5B light coder -> 3B default coder ->
@@ -25,6 +28,7 @@ data class ModelCatalogEntry(
     val sizeBytes: Long,
     val minRamGb: Int,
     val role: String,
+    val sha256: String,
 ) {
     val url: String get() = "https://huggingface.co/$repo/resolve/main/$fileName"
 }
@@ -36,45 +40,50 @@ object ModelCatalog {
             displayName = "Qwen2.5-Coder-0.5B-Instruct",
             repo = "bartowski/Qwen2.5-Coder-0.5B-Instruct-GGUF",
             fileName = "Qwen2.5-Coder-0.5B-Instruct-Q4_K_M.gguf",
-            sizeBytes = 400_000_000L,
+            sizeBytes = 397_808_288L,
             minRamGb = 1,
             role = "Instant chat + autocomplete",
+            sha256 = "0128e77564e43d40682f82d7ebe8a9abdf0c24c8f55fa85629f8cc156b1b6560",
         ),
         ModelCatalogEntry(
             id = "qwen25-coder-1.5b",
             displayName = "Qwen2.5-Coder-1.5B-Instruct",
             repo = "bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF",
             fileName = "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
-            sizeBytes = 1_090_000_000L,
+            sizeBytes = 986_048_800L,
             minRamGb = 2,
             role = "Light local coder",
+            sha256 = "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239",
         ),
         ModelCatalogEntry(
             id = "qwen25-coder-3b",
             displayName = "Qwen2.5-Coder-3B-Instruct",
             repo = "bartowski/Qwen2.5-Coder-3B-Instruct-GGUF",
             fileName = "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
-            sizeBytes = 1_930_000_000L,
+            sizeBytes = 1_929_903_360L,
             minRamGb = 4,
             role = "Default local coder (recommended)",
+            sha256 = "3da3afe6cf5c674ac195803ea0dd6fee7e1c228c2105c1ce8c66890d1d4ab460",
         ),
         ModelCatalogEntry(
             id = "qwen25-coder-7b",
             displayName = "Qwen2.5-Coder-7B-Instruct",
             repo = "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
             fileName = "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
-            sizeBytes = 4_680_000_000L,
+            sizeBytes = 4_683_074_336L,
             minRamGb = 8,
             role = "Flagship devices — strongest fully-local tier",
+            sha256 = "1664fccab734674a50763490a8c6931b70e3f2f8ec10031b54806d30e5f956b6",
         ),
         ModelCatalogEntry(
             id = "smollm2-1.7b",
             displayName = "SmolLM2-1.7B-Instruct",
             repo = "bartowski/SmolLM2-1.7B-Instruct-GGUF",
             fileName = "SmolLM2-1.7B-Instruct-Q4_K_M.gguf",
-            sizeBytes = 1_100_000_000L,
+            sizeBytes = 1_055_609_824L,
             minRamGb = 2,
             role = "Ultra-light general assistant",
+            sha256 = "77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7",
         ),
     )
 
@@ -87,6 +96,31 @@ sealed class DownloadState {
     }
     data class Done(val file: File) : DownloadState()
     data class Error(val message: String) : DownloadState()
+}
+
+/**
+ * Download integrity helpers. Pure JVM so the unit-test suite can pin the
+ * behavior without Android or network dependencies.
+ */
+object DownloadIntegrity {
+
+    /** Lowercase 64-char hex of a completed [MessageDigest] digest. */
+    fun hexOf(digest: ByteArray): String =
+        digest.joinToString("") { "%02x".format(it) }
+
+    /**
+     * True when [actualHex] equals the expected lowercase SHA-256. Compares
+     * in constant time (MessageDigest.isEqual) and rejects malformed input
+     * (wrong length / non-hex) so a corrupt expected value can never pass.
+     */
+    fun matches(expected: String, actualHex: String): Boolean {
+        val e = expected.trim().lowercase()
+        val a = actualHex.trim().lowercase()
+        if (!HEX_64.matches(e) || !HEX_64.matches(a)) return false
+        return MessageDigest.isEqual(e.toByteArray(), a.toByteArray())
+    }
+
+    private val HEX_64 = Regex("^[0-9a-f]{64}$")
 }
 
 class ModelRepository(private val context: Context) {
@@ -102,7 +136,12 @@ class ModelRepository(private val context: Context) {
     fun installedPathFor(entry: ModelCatalogEntry): File? =
         installed().firstOrNull { it.name.equals(entry.fileName, ignoreCase = true) }
 
-    /** Streams the GGUF to app-private storage with progress events. */
+    /**
+     * Streams the GGUF to app-private storage with progress events. The
+     * stream is hashed while it is written and verified against the catalog
+     * SHA-256 BEFORE the `.part` file is renamed into place — a corrupted or
+     * tampered artifact is never exposed to the engine.
+     */
     fun download(entry: ModelCatalogEntry): Flow<DownloadState> = flow {
         val target = File(modelsDir, entry.fileName)
         val tmp = File(modelsDir, "${entry.fileName}.part")
@@ -116,6 +155,7 @@ class ModelRepository(private val context: Context) {
                 val total = response.body?.contentLength() ?: entry.sizeBytes
                 val input = response.body?.byteStream()
                     ?: run { emit(DownloadState.Error("empty body")); return@flow }
+                val digest = MessageDigest.getInstance("SHA-256")
                 input.use { stream ->
                     tmp.outputStream().use { out ->
                         val buf = ByteArray(256 * 1024)
@@ -125,6 +165,7 @@ class ModelRepository(private val context: Context) {
                             val n = stream.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
+                            digest.update(buf, 0, n)
                             bytes += n
                             if (bytes - lastEmit > 8 * 1024 * 1024) {
                                 lastEmit = bytes
@@ -132,6 +173,17 @@ class ModelRepository(private val context: Context) {
                             }
                         }
                     }
+                }
+                val actual = DownloadIntegrity.hexOf(digest.digest())
+                if (!DownloadIntegrity.matches(entry.sha256, actual)) {
+                    runCatching { tmp.delete() }
+                    emit(
+                        DownloadState.Error(
+                            "SHA-256 mismatch for ${entry.fileName}: " +
+                                "expected ${entry.sha256}, got $actual"
+                        )
+                    )
+                    return@flow
                 }
             }
             if (tmp.renameTo(target)) {

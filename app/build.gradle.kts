@@ -8,12 +8,14 @@ plugins {
 
 android {
     namespace = "com.tibatech.gptmax"
-    compileSdk = 35
+    // API 36 (Android 16): Google Play requires targetSdk 36 for new apps and
+    // updates since Aug 31, 2026. Keep compileSdk == targetSdk.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.tibatech.gptmax"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-alpha"
 
