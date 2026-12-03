@@ -113,10 +113,14 @@ object PlanParser {
                     // Phase 5: patch_file is write-class too (approval +
                     // journal), and its diff preview is the patch itself.
                     // Phase 7: the gate set is DERIVED, not listed — every
-                    // step that is not pure READ/WRITE (command execution,
-                    // network/publish/credential/merge, unknown tools) is
-                    // approval-gated, fail-closed.
-                    isWrite = !CapabilityClassifier.autoApproveMayCover(tool),
+                    // step that is not a pure READ observation goes through
+                    // the approval gate (WRITE/PROCESS/NETWORK/PUBLISH/
+                    // CREDENTIAL/MERGE/UNKNOWN), fail-closed. WRITE steps are
+                    // gated here AND may still be covered by the user's
+                    // auto-approve setting inside ApprovalGate — the two
+                    // predicates answer different questions (requiresGate vs
+                    // autoApproveMayCover); conflating them un-gates writes.
+                    isWrite = CapabilityClassifier.requiresGate(tool),
                 )
             }.filter { it.tool.isNotBlank() }
         }.getOrDefault(emptyList())

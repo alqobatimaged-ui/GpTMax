@@ -87,4 +87,25 @@ object CapabilityClassifier {
         return classes == setOf(CapabilityClass.READ) ||
             classes == setOf(CapabilityClass.WRITE)
     }
+
+    /**
+     * Steps that must pass the human approval gate: everything that is not a
+     * pure observation. WRITE/PROCESS/NETWORK/PUBLISH/CREDENTIAL/MERGE and
+     * UNKNOWN all enter the gate (with the user's auto-approve setting still
+     * allowed to cover READ and journaled WRITE — see [autoApproveMayCover];
+     * PROCESS/NETWORK/PUBLISH/CREDENTIAL/MERGE/UNKNOWN are never covered).
+     *
+     * Regression note (CI gate, commit 14966e7): [PlanParser] previously
+     * derived the gate from `!autoApproveMayCover(tool)`, which silently
+     * un-gated write_file/patch_file/delete_file (WRITE is auto-approvable,
+     * so the negation is false) while leaving the gate only for
+     * PROCESS/NETWORK/UNKNOWN. The phase 5/6 contract — every workspace
+     * mutation goes through the gate, with a diff preview and a journal
+     * entry — must stay intact regardless of the auto-approve setting, so
+     * the gate predicate is derived from the capability CLASS, not from what
+     * auto-approve may cover. [RunResumeStore] re-applies this on restore so
+     * an old snapshot cannot carry an un-gated mutation past the gate.
+     */
+    fun requiresGate(tool: String): Boolean =
+        classify(tool.trim().lowercase()) != setOf(CapabilityClass.READ)
 }

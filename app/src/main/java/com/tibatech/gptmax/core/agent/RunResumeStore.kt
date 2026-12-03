@@ -196,8 +196,12 @@ fun ResumableRun.toAgentSteps(): List<AgentStep> = steps.map {
         description = it.description,
         // Phase 7: re-derive against the CURRENT classifier — a snapshot
         // written by an older build cannot carry an un-gated step past a
-        // gate the current build would demand (fail-closed on resume).
-        isWrite = it.isWrite || !CapabilityClassifier.autoApproveMayCover(it.tool),
+        // gate the current build would demand (fail-closed on resume). The
+        // predicate is "requires a gate", NOT "auto-approve may not cover":
+        // WRITE tools require the gate and are separately auto-approvable,
+        // so an old snapshot with an un-gated patch_file must come back
+        // gated. Stored gating is kept (extra strictness never weakens).
+        isWrite = it.isWrite || CapabilityClassifier.requiresGate(it.tool),
     ).apply {
         status = runCatching { AgentStep.Status.valueOf(it.status) }
             .getOrDefault(AgentStep.Status.PENDING)
