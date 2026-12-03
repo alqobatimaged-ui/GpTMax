@@ -32,6 +32,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
     val engineLoaded by viewModel.engineLoaded.collectAsState()
     val engineError by viewModel.engineError.collectAsState()
     val loadedModel by viewModel.loadedModel.collectAsState()
+    val benchmarkStatus by viewModel.benchmarkStatus.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -56,6 +57,37 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                     }
                     if (engineError.isNotBlank()) {
                         Text(engineError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    when (val status = benchmarkStatus) {
+                        is ModelBenchmarkStatus.Running -> Text(
+                            "Automatic model check: ${status.completed}/${status.total}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        is ModelBenchmarkStatus.Completed -> {
+                            Text(
+                                "Local smoke check: ${status.report.passed}/${status.report.total} passed. " +
+                                    "This measures the model; it does not train or change its weights.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (status.report.passed == status.report.total) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                            )
+                            if (status.report.failedCaseIds.isNotEmpty()) {
+                                Text(
+                                    "Needs review: ${status.report.failedCaseIds.joinToString()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        is ModelBenchmarkStatus.Failed -> Text(
+                            "Model check failed: ${status.message}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        ModelBenchmarkStatus.Idle -> Unit
                     }
                     if (engineLoaded) {
                         OutlinedButton(onClick = { viewModel.unload() }) { Text("Unload engine") }

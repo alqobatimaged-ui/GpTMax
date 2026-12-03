@@ -8,6 +8,7 @@ These gates define the minimum standard for changes. Passing repository checks a
 - Required Markdown files have a title and no trailing whitespace.
 - No model weights, common private-key files, or oversized binaries are tracked.
 - Git whitespace checks pass.
+- The offline benchmark scorer tests pass; this validates scoring behavior, not model quality.
 - CI runs on pushes and pull requests.
 
 ## Android application gate (required when app code is added)

@@ -189,6 +189,8 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeGenerate(
     g_cancelled.store(false);
     const std::string prompt = jniToStd(env, jPrompt);
 
+    llama_memory_clear(llama_get_memory(g_engine.ctx), false);
+
     // --- tokenize -------------------------------------------------------------
     const int32_t maxPromptTokens = g_engine.n_ctx - 8 - (maxTokens > 0 ? maxTokens : 512);
     std::vector<llama_token> tokens(std::max(64, maxPromptTokens));

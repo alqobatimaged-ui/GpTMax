@@ -1,0 +1,57 @@
+{
+  "benchmark_id": "gptmax-reasoning-smoke-v1",
+  "cases": {
+    "logic-01": {
+      "accepted_final_lines": ["valid"],
+      "rationale": "A witness in S and M is also in P because every M is P."
+    },
+    "logic-02": {
+      "accepted_final_lines": ["invalid"],
+      "rationale": "The converse does not follow; an even number need not be divisible by 4."
+    },
+    "logic-03": {
+      "accepted_final_lines": ["exists_counterexample"],
+      "rationale": "The negation of a universal statement is existential with the predicate negated."
+    },
+    "math-01": {
+      "accepted_final_lines": ["4"],
+      "rationale": "3(2x - 1) = 21 gives x = 4."
+    },
+    "math-02": {
+      "accepted_final_lines": ["11/36"],
+      "rationale": "1 - (5/6)^2 = 11/36."
+    },
+    "proof-01": {
+      "rubric": [
+        "1 point: verifies the base case n = 1.",
+        "1 point: states the induction hypothesis for an arbitrary positive k.",
+        "1 point: derives the k + 1 case from the hypothesis with correct algebra.",
+        "1 point: concludes the result for all positive integers by induction."
+      ]
+    },
+    "code-01": {
+      "rubric": [
+        "1 point: returns False for every n < 2.",
+        "1 point: correctly handles primes and composites, including 2 and 49.",
+        "1 point: includes the requested boundary tests with correct expected values.",
+        "1 point: gives a correct O(sqrt(n)) time bound or better."
+      ]
+    },
+    "code-02": {
+      "rubric": [
+        "1 point: uses binary search and returns -1 when absent.",
+        "1 point: returns the first matching index when duplicates exist.",
+        "1 point: handles empty input and the requested duplicate/missing tests.",
+        "1 point: gives a correct O(log(n)) time bound."
+      ]
+    },
+    "code-03": {
+      "rubric": [
+        "1 point: uses a stack and matches all three bracket types.",
+        "1 point: rejects crossing or mismatched bracket types.",
+        "1 point: handles unmatched openings, unmatched closings, and empty input.",
+        "1 point: gives correct O(n) time and O(n) space bounds."
+      ]
+    }
+  }
+}

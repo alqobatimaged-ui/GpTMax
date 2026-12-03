@@ -26,6 +26,9 @@ import kotlinx.coroutines.SupervisorJob
  */
 object ServiceLocator {
 
+    lateinit var applicationContext: Context
+        private set
+
     lateinit var scope: CoroutineScope
         private set
     lateinit var settings: SettingsStore
@@ -54,6 +57,7 @@ object ServiceLocator {
         private set
 
     fun init(context: Context) {
+        applicationContext = context.applicationContext
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         settings = SettingsStore(context.applicationContext)
         database = AppDatabase.build(context.applicationContext)
