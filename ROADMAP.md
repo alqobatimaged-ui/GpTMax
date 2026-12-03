@@ -19,10 +19,10 @@ This roadmap defines the product sequence for GpTMax as a **local-first AI codin
 - [x] Pin llama.cpp to an immutable upstream revision; record license and provenance (pin 1fb8a26 vendored in CI via git fetch, app/src/main/cpp/VENDOR.md)
 - [x] Pin Android Gradle Plugin, Gradle, Kotlin, NDK, CMake, and SDK configuration
 - [x] Create minimal Kotlin/Compose application and small JNI API
-- [ ] Implement native adapter behind the GpTMax Inference API
-- [ ] Select/load a compatible GGUF using Android document APIs
-- [ ] Generate and stream tokens; support cancellation and unload
-- [ ] Handle errors, lifecycle, and memory pressure deterministically
+- [x] Implement native adapter behind the GpTMax Inference API (LlamaBridge/LocalEngine JNI adapter — docs/m1-implementation.md)
+- [x] Select/load a compatible GGUF using Android document APIs (SAF import, SHA-256 content addressing, GGUF magic + size gates — docs/m1-implementation.md)
+- [x] Generate and stream tokens; support cancellation and unload (streamed JNI callbacks, abort-callback cancellation, unload before delete — docs/m1-implementation.md)
+- [x] Handle errors, lifecycle, and memory pressure deterministically (scoped RAII JNI guards, off-UI-thread load, fail-closed import cleanup — docs/m1-implementation.md)
 - [x] Add unit-test wiring and Android build workflow
 - [ ] Run a documented device smoke test and record model checksum, context, RAM, latency, and tokens/sec
 
@@ -78,7 +78,7 @@ This roadmap defines the product sequence for GpTMax as a **local-first AI codin
 - [ ] Build/test result parser and failure summarization
 - [x] Independent review pass with explicit uncertainty (VERDICT protocol, ReviewClassifier, inconclusive → unverified PARTIAL, diff evidence — phase 5)
 - [ ] User-visible checkpoints, stop control, and rollback (durable full-copy rollback journal + journal-verified resume + approval-window TOCTOU refusal landed in phase 6; UI checkpoint list still open)
-- [x] Approval required for destructive, network, credential, publish, or merge actions (destructive writes always gated; auto-approve never covers run_command — phase 6; central fail-closed [CapabilityClassifier]: auto-approve covers pure READ/WRITE only, network/publish/credential/merge and UNKNOWN tools always gated, gate re-derived on resume — phase 7)
+- [x] Approval required for destructive, network, credential, publish, or merge actions (destructive writes always gated; auto-approve never covers run_command — phase 6; central fail-closed CapabilityClassifier: auto-approve covers pure READ/WRITE only, network/publish/credential/merge and UNKNOWN tools always gated, gate re-derived on resume — phase 7)
 - [ ] Task-level acceptance criteria and coding benchmark
 
 ## M6 — Code intelligence and project memory

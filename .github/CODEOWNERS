@@ -1,0 +1,3 @@
+# Default owner: the repository owner reviews every change.
+# Add per-path owners as the contributor base grows (docs/, app/src/main/cpp/, ci).
+* @tibatechapp-ship-it
