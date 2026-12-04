@@ -10,9 +10,9 @@
 ## Pinned upstream source
 
 - Repository: https://github.com/ggml-org/llama.cpp
-- Revision: `1fb8a269603b497fc1ce7dab2f2fc5c1be7a51cb`
-  ("opencl: add coopmat GEMM for Adreno 850 (#32686)", master, 2026-11-22)
-- Revision URL: https://github.com/ggml-org/llama.cpp/commit/1fb8a269603b497fc1ce7dab2f2fc5c1be7a51cb
+- Revision: `e18d1b21505423004e48b85403e3c699407e97c1`
+  ("models : add MiniCPM5 MoE support (#32644)", master, 2026-11-29)
+- Revision URL: https://github.com/ggml-org/llama.cpp/commit/e18d1b21505423004e48b85403e3c699407e97c1
 - Upstream license: MIT (`LICENSE` at the pinned revision).
 - Fetch method: pinned-commit tarball materialized into
   `app/src/main/cpp/llama.cpp` (git-ignored by design — deliberately **not** a

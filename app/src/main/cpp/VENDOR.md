@@ -21,14 +21,18 @@ sanity-checks `CMakeLists.txt` + `include/llama.h` before Gradle runs.
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp app/src/main/cpp/llama.cpp
-git -C app/src/main/cpp/llama.cpp checkout 1fb8a26
+git -C app/src/main/cpp/llama.cpp checkout e18d1b21
 ```
 
 ## Recommended pin
 
-**Verified pin: `1fb8a26` (ggml-org/llama.cpp master, 2026-11-22 — commit
-"opencl: add coopmat GEMM for Adreno 850").** This is the commit
-`.github/workflows/android-build.yml` vendors automatically.
+**Verified pin: `e18d1b21` (ggml-org/llama.cpp master, 2026-11-29 — commit
+"models : add MiniCPM5 MoE support (#32644)").** This is the commit
+`.github/workflows/android-build.yml` vendors automatically. Bumped on
+2026-12-04 from `1fb8a26` (2026-11-22): the MoE architecture support required
+by the `MiniCPM5-15B-A2.5B` catalog entry landed in `e18d1b21`, one week
+after the previous pin — the MoE GGUF cannot load on it. Dense MiniCPM5
+(tokenizer 2026-05-27, chat parser 2026-06-28) was already supported.
 
 The JNI bridge in `gptmax_jni.cpp` is written against this API surface:
 

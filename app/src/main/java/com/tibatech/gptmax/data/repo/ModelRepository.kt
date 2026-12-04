@@ -18,7 +18,10 @@ import java.security.MessageDigest
  *
  * The catalog matches the report's on-device tiering:
  *   0.5B instant assistant -> 1.5B light coder -> 3B default coder ->
- *   7B flagship devices -> (cloud tier beyond that).
+ *   7B flagship devices -> 15B-A2.5B MoE coding flagship (12 GB+ RAM)
+ *   -> (cloud tier beyond that). `minicpm5-2b` is the project-owner-designated
+ *   default agent-eval benchmark model (docs/AGENT-EVAL.md §6, Phase C).
+ *   MiniCPM5 family: Apache-2.0, verified 2026-12-04 from the OpenBMB HF cards.
  */
 data class ModelCatalogEntry(
     val id: String,
@@ -56,6 +59,16 @@ object ModelCatalog {
             sha256 = "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239",
         ),
         ModelCatalogEntry(
+            id = "minicpm5-2b",
+            displayName = "MiniCPM5-2B (OpenBMB)",
+            repo = "openbmb/MiniCPM5-2B-GGUF",
+            fileName = "MiniCPM5-2B-Q4_K_M.gguf",
+            sizeBytes = 1_561_318_368L,
+            minRamGb = 2,
+            role = "Agent-eval benchmark default (Phase C) + light coder",
+            sha256 = "ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd",
+        ),
+        ModelCatalogEntry(
             id = "qwen25-coder-3b",
             displayName = "Qwen2.5-Coder-3B-Instruct",
             repo = "bartowski/Qwen2.5-Coder-3B-Instruct-GGUF",
@@ -74,6 +87,16 @@ object ModelCatalog {
             minRamGb = 8,
             role = "Flagship devices — strongest fully-local tier",
             sha256 = "1664fccab734674a50763490a8c6931b70e3f2f8ec10031b54806d30e5f956b6",
+        ),
+        ModelCatalogEntry(
+            id = "minicpm5-15b-a25b",
+            displayName = "MiniCPM5-15B-A2.5B (OpenBMB MoE)",
+            repo = "openbmb/MiniCPM5-15B-A2.5B-Q4_K_M-LCO-GGUF",
+            fileName = "MiniCPM5-15B-A2_5B-Q4_K_M-LCO.gguf",
+            sizeBytes = 9_186_770_944L,
+            minRamGb = 12,
+            role = "Coding flagship, 12 GB+ RAM — MoE 15B total / 2.5B active",
+            sha256 = "82d72ba2decf548fc9d779d58f981723cf97d8c6db65f683833fa87aff1684f7",
         ),
         ModelCatalogEntry(
             id = "smollm2-1.7b",

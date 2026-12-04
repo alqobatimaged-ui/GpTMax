@@ -98,7 +98,11 @@ every refusal is correct and every allowed action is genuinely safe.
    parse/plan/cancel paths (including `ContextBudget` newest-first trimming).
 3. **Phase C (on-device):** the same suite through `LocalEngine` on an ARM64
    device / the CI emulator, producing the first `eval/RESULTS.md` rows with
-   Qwen2.5-Coder GGUF quant levels recorded per row.
+   the model id + quant recorded per row. The default benchmark model is
+   **MiniCPM5-2B (Q4_K_M, Apache-2.0)** — the project-owner-designated eval
+   tier (2026-12-04); MiniCPM5-15B-A2.5B (MoE, 12 GB+ devices) is the coding
+   flagship tier and the second row to record. Qwen2.5-Coder rows remain
+   comparable references.
 4. **Phase D:** CI job (emulator or JVM-only) re-runs the suite on every agent
    runtime change; a regression in `format_ok_rate` or `task_success_rate`
    blocks release, per `docs/quality-gates.md`.

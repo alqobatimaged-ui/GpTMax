@@ -74,7 +74,7 @@ class DownloadIntegrityTests {
             assertTrue("${entry.id}: sizeBytes must be positive", entry.sizeBytes > 0)
             assertTrue("${entry.id}: url must be https", entry.url.startsWith("https://"))
         }
-        assertEquals(5, ModelCatalog.entries.size)
-        assertEquals(5, ModelCatalog.entries.map { it.id }.toSet().size)
+        assertEquals(7, ModelCatalog.entries.size)
+        assertEquals(7, ModelCatalog.entries.map { it.id }.toSet().size)
     }
 }

@@ -19,6 +19,47 @@ Facts verified from the Qwen2.5-Coder release (Nov 2024):
 - Everything ≥0.5B uses the ChatML template — already implemented in
   `LocalEngine.ChatML`.
 
+## MiniCPM5 family (OpenBMB) — eval benchmark default + coding flagship
+
+Verified 2026-12-04 from the official OpenBMB model cards (`openbmb/MiniCPM5-2B`,
+`openbmb/MiniCPM5-15B-A2.5B-Q4_K_M-LCO-GGUF`); both **Apache-2.0** (no commercial
+registration needed, unlike the older MiniCPM-2B). Both are wired into the
+`ModelCatalog` with exact LFS byte sizes + SHA-256 download verification.
+
+| Entry | Arch | GGUF (Q4_K_M) | Min RAM | SWE-bench V. | SWE-bench Pro | LiveCodeBench v6 |
+|---|---|---|---|---|---|---|
+| `minicpm5-2b` | dense 2B | 1.45 GiB | 2 GB | 46.4 | 14.4 | 69.1 |
+| `minicpm5-15b-a25b` | MoE 15B / **2.5B active** | 8.55 GiB | 12 GB | **68.4** | **52.2** | — |
+
+Additional verified 15B-A2.5B scores: **Terminal-Bench 50.2**, **Claw-Gym 73.2**
+(agent tasks). Per-token compute is 2.5B-class (2B-class energy), knowledge is
+15B-class. OpenBMB documents harness compatibility with Codex / Claude Code /
+DeepSeek Harness — i.e. real tool-calling and multi-step file operations, which
+is exactly GpTMax's agent loop shape.
+
+Role split (project-owner directive, 2026-12-04):
+
+- **MiniCPM5-2B** = the default agent-eval benchmark model (Phase C rows in
+  `eval/RESULTS.md`) and the light coder for any phone — it is the model whose
+  `format_ok_rate` / `task_success_rate` numbers decide whether the agent loop
+  ships.
+- **MiniCPM5-15B-A2.5B** = the coding flagship for 12 GB+ RAM devices.
+  Official desktop guidance for the Q4_K_M build is 16 GB; on Android it is
+  gated to `minRamGb = 12`.
+
+Engine compatibility (verified from upstream commit history):
+
+- Dense MiniCPM5: tokenizer support landed 2026-05-27, chat parser 2026-06-28 —
+  supported by any recent llama.cpp.
+- **MoE** MiniCPM5-15B-A2.5B: support landed 2026-11-29
+  (`e18d1b21`, "models : add MiniCPM5 MoE support (#32644)") — this is why the
+  vendor pin was bumped from `1fb8a26` (2026-11-22) to `e18d1b21` on the same
+  day the entries were added; the MoE GGUF cannot load on the older pin.
+
+Size correction: widely-quoted "6.8 GB" figures for the 15B GGUF do not match
+the official `Q4_K_M-LCO` artifact, which is 9,186,770,944 bytes (8.55 GiB /
+9.19 GB). The catalog stores the exact LFS byte count and its SHA-256.
+
 ## Cloud tier (BYOK, OpenAI-compatible)
 
 | Provider | Base URL | Model id | Role |
