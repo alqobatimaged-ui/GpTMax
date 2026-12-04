@@ -26,7 +26,7 @@ GpTMax runs an AI coding studio entirely on your Android phone: on-device GGUF i
 | أدوات الوكيل: list_dir / read_file / write_file / patch_file / delete_file / grep / run_command (sandbox) / finish | جاهزة | `core/agent/ToolRegistry.kt` |
 | بوابة القدرات المركزية fail-closed (كل أداة تُصنّف؛ المجهول يُحظر دائماً) | جاهزة | `core/agent/CapabilityClassifier.kt` |
 | دفتر تراجع دائم (نسخة كاملة قبل كل كتابة) + استئناف تشغيل موثوق | جاهزة | `core/agent/WriteJournal.kt`، `RunResumeStore.kt` |
-| جسر سحابي BYOK (متوافق OpenAI): GLM Coding Plan / DeepSeek / OpenRouter / Ollama | جاهزة | `core/router/CloudBridge.kt` |
+| جسر سحابي BYOK (متوافق OpenAI): GLM Coding Plan / GitHub Models / DeepSeek / OpenRouter / Ollama | جاهزة | `core/router/CloudBridge.kt` |
 | كتالوج نماذج GGUF + تنزيلات متحقق منها بـ SHA-256 (Qwen2.5-Coder، SmolLM2) | جاهزة | `data/repo/ModelRepository.kt` |
 | مساحة عمل SAF آمنة (مجلد مشروع واحد، بدون أذونات تخزين واسعة) | جاهزة | `data/repo/WorkspaceRepository.kt` |
 | تخزين Room (محادثات + عمليات الوكيل) وإعدادات DataStore | جاهزة | `data/db/`، `data/settings/` |
@@ -80,7 +80,7 @@ GpTMax runs an AI coding studio entirely on your Android phone: on-device GGUF i
 
 ## In English
 
-Complete Android implementation of the **local-first AI coding studio**: inference runs on-device through llama.cpp (JNI, arm64) with Qwen2.5-Coder GGUF quantized models; heavier planning/validation steps route through an optional **BYOK** cloud bridge (OpenAI-compatible: GLM Coding Plan, DeepSeek, OpenRouter, or an Ollama PC on your LAN). Every workspace mutation passes a human approval gate with a diff preview and a durable rollback journal.
+Complete Android implementation of the **local-first AI coding studio**: inference runs on-device through llama.cpp (JNI, arm64) with Qwen2.5-Coder GGUF quantized models; heavier planning/validation steps route through an optional **BYOK** cloud bridge (OpenAI-compatible: GLM Coding Plan, GitHub Models, DeepSeek, OpenRouter, or an Ollama PC on your LAN). Every workspace mutation passes a human approval gate with a diff preview and a durable rollback journal.
 
 ```
 Jetpack Compose (Material 3, RTL, ar/en)
@@ -103,7 +103,7 @@ Jetpack Compose (Material 3, RTL, ar/en)
 | Agent tools: list_dir / read_file / write_file / patch_file / delete_file / grep / run_command (sandboxed) / finish | Ready | `core/agent/ToolRegistry.kt` |
 | Central fail-closed capability gate (every tool classified; UNKNOWN always gated) | Ready | `core/agent/CapabilityClassifier.kt` |
 | Durable rollback journal + resumable runs across process death | Ready | `core/agent/WriteJournal.kt`, `RunResumeStore.kt` |
-| BYOK cloud bridge (OpenAI-compatible): GLM Coding Plan / DeepSeek / OpenRouter / Ollama | Ready | `core/router/CloudBridge.kt` |
+| BYOK cloud bridge (OpenAI-compatible): GLM Coding Plan / GitHub Models / DeepSeek / OpenRouter / Ollama | Ready | `core/router/CloudBridge.kt` |
 | GGUF model catalog + SHA-256-verified downloads (Qwen2.5-Coder, SmolLM2) | Ready | `data/repo/ModelRepository.kt` |
 | Safe SAF workspace (one project folder, no broad storage permissions) | Ready | `data/repo/WorkspaceRepository.kt` |
 | Room storage (chat + runs) and DataStore settings | Ready | `data/db/`, `data/settings/` |

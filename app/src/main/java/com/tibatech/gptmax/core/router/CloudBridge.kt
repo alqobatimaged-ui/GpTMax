@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
  * `/chat/completions` streaming protocol, which covers:
  *   - GLM Coding Plan (open.bigmodel.cn/api/paas/v4)
  *   - DeepSeek (api.deepseek.com/v1)
+ *   - GitHub Models (models.github.ai — any public model with a GitHub PAT)
  *   - OpenRouter, Ollama-on-PC, LM Studio, vLLM, …
  *
  * The key never leaves the device: it lives in DataStore and is attached
@@ -171,6 +172,11 @@ class CloudBridge(
                 name = "GLM Coding Plan",
                 baseUrl = "https://open.bigmodel.cn/api/paas/v4",
                 model = "glm-4.6",
+            ),
+            ProviderConfig(
+                name = "GitHub Models",
+                baseUrl = "https://models.github.ai/inference",
+                model = "openai/gpt-4o-mini",
             ),
             ProviderConfig(
                 name = "DeepSeek",
