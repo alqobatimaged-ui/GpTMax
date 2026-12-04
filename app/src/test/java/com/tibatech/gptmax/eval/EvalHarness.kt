@@ -15,10 +15,11 @@ import com.tibatech.gptmax.core.router.LocalEngine
 import com.tibatech.gptmax.core.router.ProviderConfig
 import com.tibatech.gptmax.core.router.Source
 import com.tibatech.gptmax.data.settings.GpTMaxSettings
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.testScheduler
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -31,6 +32,7 @@ import java.nio.file.Files
  * replays the fixture transcript. Deterministic on the JVM: no inference,
  * no device, no network.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class EvalHarness(private val scope: TestScope) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -134,7 +136,7 @@ class EvalHarness(private val scope: TestScope) {
         // runs the whole loop with no real suspension point, so without this
         // drain every buffered event (steps, completed) would be discarded by
         // the cancel() calls below and the run would report NO_EVENT.
-        scope.testScheduler.advanceUntilIdle()
+        scope.advanceUntilIdle()
         responder.cancel()
         collector.cancel()
 
