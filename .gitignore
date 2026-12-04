@@ -14,3 +14,4 @@ app/src/main/cpp/llama.cpp
 *.keystore
 !debug.keystore
 local.properties
+__pycache__/
