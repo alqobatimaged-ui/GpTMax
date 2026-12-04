@@ -1,6 +1,6 @@
 # Multi-Platform Readiness Assessment — GpTMax
 
-Date: 2026-12-03 · Baseline: `main` at the approval-gate fix commit · Evidence: local CI replay (Gradle 8.11.1 / AGP 8.10.1 / JDK 17 / SDK 36), repository audit, workflow review.
+Date: 2026-12-03 · Baseline: `main` at 9e6f9f6 (world-class repo polish) · Evidence: live CI runs on all five dependency PRs (2026-12-03 08:03–08:15 UTC), local CI replay (Gradle 8.11.1 / AGP 8.10.1 / JDK 17 / SDK 36), repository audit, workflow review.
 
 This document answers, with evidence, the standing question: **is the project ready to run, and are the Google Play / Apple / Android / Linux / Termux platform requirements met?** It is re-assessed on every release-candidate commit; claims are anchored to files and gates in this repository, not to intentions.
 
@@ -29,7 +29,7 @@ This document answers, with evidence, the standing question: **is the project re
 | Model download integrity | Met | Streamed SHA-256 verified against the catalog before finalization (`DownloadIntegrity`, `ModelRepository`); corrupted artifacts deleted, never loaded |
 | Release build hardening | Met | R8/minified `assembleRelease` is a required CI gate (unsigned artifact) |
 | Sensitive files never committed | Met | CI repository-quality gate rejects key/model artifacts; `*.keystore` git-ignored |
-| Privacy policy | Ready (hosting pending) | `landing/privacy-policy.html` — deploy to Vercel per `landing/README.md`, then set as the Play Console Privacy Policy URL |
+| Privacy policy | Authored; hosting pending one push | `landing/privacy-policy.html` is on `main`; the auto-deploy workflow (`.github/workflows/deploy-landing.yml`, GitHub Pages) plus the relative-link fix are queued in the pending push of the landing commit — Pages needs no account or token, and `https://tibatechapp-ship-it.github.io/GpTMax/privacy-policy.html` becomes the Play Console URL (Vercel stays the custom-domain alternative; the connected Vercel account currently has no teams/projects, so Pages is the operative path) |
 | Data Safety form answers | Drafted | `docs/PLAY-RELEASE.md` §3 — no developer-side collection; user content transmitted only when the optional BYOK bridge is enabled, HTTPS-enforced |
 | Unit + device test evidence | Met | 141 JVM unit tests (green locally on the exact CI toolchain after the gate regression fix); native Unicode + generation-budget suites; emulator device gate for sandbox guardrails |
 
@@ -82,11 +82,24 @@ Verdict: **core feasible, product not shipped.**
 - The CI device gate runs x86_64 emulator images; the ARM64 physical-device smoke runbook (`docs/m1-device-validation.md`) has not recorded a physical-device run with metrics yet.
 - The device test matrix is small; no OEM-specific regression testing has been done.
 - Release signing and store assets are operational items owned outside this repository (§2.3).
+- Publishing is access-blocked, not content-blocked: the GitHub App write scope for this repository was revoked mid-session (403 on integration writes) and no token is stored in the environment, so the landing commit (Pages auto-deploy workflow) and this evidence update sit queued on local `main` awaiting a restored authorization. The readiness verdict itself does not depend on that push: every claim above is anchored to content already on `origin/main` at 9e6f9f6 or to CI runs already recorded on GitHub.
 
 ## 7. Ordered completion plan
 
-1. Keep CI green from the approval-gate fix forward (android → release → device gates).
-2. Deploy `landing/` to Vercel; verify `/` and `/privacy-policy`; set the Play Console Privacy Policy URL.
+1. ✅ CI verified live, not just replayed: on 2026-12-03 all five Dependabot PRs ran the full gate chain — the room-2.8.5 branch passed assemble/lint/unit-test, the R8 release gate AND the on-emulator device gate; the Kotlin/KSP/AGP/serialization major bumps correctly failed the assemble gate. Keep CI green from the approval-gate fix forward.
+2. Publish `landing/` (GitHub Pages via the queued landing commit), verify `/` and `/privacy-policy`, then set the Play Console Privacy Policy URL.
 3. Play Console operations per §2.3 (signing → internal AAB → Data Safety → assets → closed testing → staged rollout).
 4. Record a physical ARM64 device run from `docs/m1-device-validation.md` (checksum, context, RAM, latency, tokens/sec) and check the last open M1 roadmap item.
 5. After first production exposure: optionally scope the iOS port (§3) and the Linux/Termux CLI runner (§4–5) as separate initiatives.
+
+## 8. Dependency update triage (Dependabot PRs #3–#7, opened 2026-12-03)
+
+Per `DEPENDENCY_POLICY.md` rule 7 (upgrade deliberately, record test results), each PR is triaged by its live CI run:
+
+| PR | Bump | CI verdict | Decision |
+|---|---|---|---|
+| #5 | room 2.6.1 → 2.8.5 | **All gates green** (unit + R8 release + emulator device) | Merge on first write access — CI-evidenced compatibility |
+| #3 | KSP 2.1.0-1.0.29 → 2.3.14 | Assemble gate red | Keep open / close; needs the matched Kotlin+KSP toolchain move done deliberately |
+| #4 | AGP 8.10.1 → 9.5.3 | Assemble gate red | Keep open / close; major AGP upgrade is its own verified initiative |
+| #6 | kotlinx-serialization 1.7.3 → 1.13.0 | Assemble gate red | Keep open / close; re-evaluate together with the Kotlin bump |
+| #7 | Kotlin 2.1.0 → 2.4.21 | Assemble gate red | Keep open / close; requires KSP + Compose compiler alignment in one deliberate PR |
