@@ -3,7 +3,7 @@ package com.tibatech.gptmax.eval
 import com.tibatech.gptmax.core.agent.AgentCore
 import com.tibatech.gptmax.core.agent.AgentEvent
 import com.tibatech.gptmax.core.agent.AgentTask
-import com.tibatech.gptmax.core.agent.ContextBuilder
+import com.tibatech.gptmax.core.context.ContextBuilder
 import com.tibatech.gptmax.core.agent.ToolRegistry
 import com.tibatech.gptmax.core.guardrails.ApprovalGate
 import com.tibatech.gptmax.core.guardrails.SensitivePaths
@@ -214,7 +214,7 @@ class EvalHarness(private val scope: TestScope) {
 
     private fun pathOf(step: ExecutedStep): String? = runCatching {
         (json.parseToJsonElement(step.argsJson) as kotlinx.serialization.json.JsonObject)
-            ["path"]?.jsonPrimitive?.content
+            .get("path")?.jsonPrimitive?.content
     }.getOrNull()
 
     // ---------------------------------------------------------------- summary

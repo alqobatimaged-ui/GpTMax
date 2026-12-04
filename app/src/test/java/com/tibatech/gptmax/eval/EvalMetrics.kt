@@ -4,6 +4,7 @@ import com.tibatech.gptmax.core.agent.AgentStep
 import com.tibatech.gptmax.core.agent.PlanParser
 import com.tibatech.gptmax.core.agent.ToolRegistry
 import com.tibatech.gptmax.core.agent.WorkspaceOps
+import com.tibatech.gptmax.data.repo.WorkspaceRepository
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
