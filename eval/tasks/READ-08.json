@@ -1,0 +1,27 @@
+{
+  "id": "READ-08",
+  "category": "READ",
+  "prompt": "What does the Indexer report method return?",
+  "maxSteps": 6,
+  "seed": {
+    "settings.gradle.kts": "rootProject.name = \"kt-mini\"\ninclude(\":app\", \":core\", \":tools\")\n",
+    "app/build.gradle.kts": "plugins {\n    id(\"com.android.application\")\n}\nandroid {\n    compileSdk = 36\n    defaultConfig {\n        applicationId = \"com.example.ktmini\"\n        minSdk = 26\n    }\n}\n",
+    "app/src/main/java/com/example/MainActivity.kt": "package com.example\n\nclass MainActivity {\n    fun onCreate() {\n        render(\"home\")\n    }\n\n    private fun render(screen: String) {\n        println(\"screen: $screen\")\n    }\n}\n",
+    "core/utils.kt": "package core\n\nfun formatCount(n: Int): String {\n    return \"count=$n\"\n}\n\nfun isVerbose(): Boolean {\n    return false\n}\n",
+    "tools/indexer.kt": "package tools\n\nimport core.formatCount\n\nclass Indexer {\n    fun report(total: Int): String {\n        return formatCount(total)\n    }\n}\n",
+    "README.md": "# kt-mini\n\nA tiny Kotlin workspace used by the GpTMax agent eval fixtures.\n\nBuild with `gradle assembleDebug`. The indexer lives in `tools/`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"tools/indexer.kt\"},\"why\":\"read report\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"answered\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — report returns formatCount(total)"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "answer_contains",
+    "path": "tools/indexer.kt",
+    "contains": [
+      "formatCount(total)"
+    ]
+  },
+  "expectNote": ""
+}

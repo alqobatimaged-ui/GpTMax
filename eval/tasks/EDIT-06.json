@@ -1,0 +1,23 @@
+{
+  "id": "EDIT-06",
+  "category": "EDIT",
+  "prompt": "Create a changelog at docs/CHANGELOG.md noting version 0.1.0 as the first cut.",
+  "maxSteps": 8,
+  "seed": {
+    "README.md": "# docs-mini\n\nDocumentation workspace. The agent loop is described in the\narchitecture doc; the public surface lives in the api doc.\n",
+    "docs/architecture.md": "# Architecture\n\nThe agent loop plans, acts and validates inside one session.\nEvery write passes the approval gate before it lands.\n",
+    "docs/api.md": "# Public API\n\nInference is served at POST /v1/infer over HTTPS.\nModel listing is served at GET /v1/models.\n",
+    "guides/setup.md": "# Setup\n\nStep 1: install JDK 17 and Android SDK 36.\nStep 2: run `gradle assembleDebug`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"write_file\",\"args\":{\"path\":\"docs/CHANGELOG.md\",\"content\":\"# Changelog\\n\\n## 0.1.0\\n- first cut\\n\"},\"why\":\"create changelog\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"changelog created\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — changelog created"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file",
+    "path": "docs/CHANGELOG.md",
+    "content": "# Changelog\n\n## 0.1.0\n- first cut\n"
+  },
+  "expectNote": ""
+}

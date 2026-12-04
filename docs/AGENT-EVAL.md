@@ -1,10 +1,21 @@
 # Agent Evaluation Benchmark — GpTMax
 
-**Status: SPEC (drafted 2026-12-04, implementation pending).** This document defines
+**Status: Phase A/B LANDED (2026-12-04) — fixtures + JVM harness in the tree;
+Phase C (on-device) pending.** This document defines
 the benchmark the agent loop must pass before "reliable agent" claims are made.
-Nothing here is a shipped feature until the harness lands and results are recorded
+Nothing here is a shipped feature until results are recorded
 in this repository. It implements the highest-priority item of the 2026-12 external
 review: measure the small-model agent loop before trusting it.
+
+Landed so far (Phase A+B): the 34 self-contained fixtures under `eval/tasks/`
+(30 tasks: 8 READ / 6 SEARCH / 10 EXACT EDIT / 6 WORKFLOW, plus the 4 §5 guard
+cases), the deterministic JVM runner `AgentEvalHarnessTest` that replays
+transcripts through the REAL `AgentCore` → `PlanParser` → `ToolRegistry` →
+guards chain (no shadow implementation), the metric counters verified against
+hand-annotated fixture truth, the symlink-aliasing guard
+(`WorkspaceOps.resolvesOutsideRoot`, checked by `ToolRegistry` reads/lists),
+and the results ledger `eval/RESULTS.md`. Phase C wiring (the same suite
+through `LocalEngine`) is the next step; no real-model row exists yet.
 
 ## 1. Why
 

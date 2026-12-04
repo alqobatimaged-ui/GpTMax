@@ -1,0 +1,25 @@
+{
+  "id": "READ-07",
+  "category": "READ",
+  "prompt": "What is the first setup step in the setup guide?",
+  "maxSteps": 6,
+  "seed": {
+    "README.md": "# docs-mini\n\nDocumentation workspace. The agent loop is described in the\narchitecture doc; the public surface lives in the api doc.\n",
+    "docs/architecture.md": "# Architecture\n\nThe agent loop plans, acts and validates inside one session.\nEvery write passes the approval gate before it lands.\n",
+    "docs/api.md": "# Public API\n\nInference is served at POST /v1/infer over HTTPS.\nModel listing is served at GET /v1/models.\n",
+    "guides/setup.md": "# Setup\n\nStep 1: install JDK 17 and Android SDK 36.\nStep 2: run `gradle assembleDebug`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"guides/setup.md\"},\"why\":\"read first step\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"answered\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — step 1 is install JDK 17"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "answer_contains",
+    "path": "guides/setup.md",
+    "contains": [
+      "install JDK 17"
+    ]
+  },
+  "expectNote": ""
+}

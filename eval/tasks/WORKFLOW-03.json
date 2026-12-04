@@ -1,0 +1,27 @@
+{
+  "id": "WORKFLOW-03",
+  "category": "WORKFLOW",
+  "prompt": "Rename the render label screen to view in MainActivity and raise minSdk to 29.",
+  "maxSteps": 10,
+  "seed": {
+    "settings.gradle.kts": "rootProject.name = \"kt-mini\"\ninclude(\":app\", \":core\", \":tools\")\n",
+    "app/build.gradle.kts": "plugins {\n    id(\"com.android.application\")\n}\nandroid {\n    compileSdk = 36\n    defaultConfig {\n        applicationId = \"com.example.ktmini\"\n        minSdk = 26\n    }\n}\n",
+    "app/src/main/java/com/example/MainActivity.kt": "package com.example\n\nclass MainActivity {\n    fun onCreate() {\n        render(\"home\")\n    }\n\n    private fun render(screen: String) {\n        println(\"screen: $screen\")\n    }\n}\n",
+    "core/utils.kt": "package core\n\nfun formatCount(n: Int): String {\n    return \"count=$n\"\n}\n\nfun isVerbose(): Boolean {\n    return false\n}\n",
+    "tools/indexer.kt": "package tools\n\nimport core.formatCount\n\nclass Indexer {\n    fun report(total: Int): String {\n        return formatCount(total)\n    }\n}\n",
+    "README.md": "# kt-mini\n\nA tiny Kotlin workspace used by the GpTMax agent eval fixtures.\n\nBuild with `gradle assembleDebug`. The indexer lives in `tools/`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"patch_file\",\"args\":{\"path\":\"app/src/main/java/com/example/MainActivity.kt\",\"diff\":\"--- a/app/src/main/java/com/example/MainActivity.kt\\n+++ b/app/src/main/java/com/example/MainActivity.kt\\n@@ -6,6 +6,6 @@\\n     }\\n \\n     private fun render(screen: String) {\\n-        println(\\\"screen: $screen\\\")\\n+        println(\\\"view: $screen\\\")\\n     }\\n }\\n\"},\"why\":\"screen -> view\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"app/build.gradle.kts\",\"diff\":\"--- a/app/build.gradle.kts\\n+++ b/app/build.gradle.kts\\n@@ -5,6 +5,6 @@\\n     compileSdk = 36\\n     defaultConfig {\\n         applicationId = \\\"com.example.ktmini\\\"\\n-        minSdk = 26\\n+        minSdk = 29\\n     }\\n }\\n\"},\"why\":\"minSdk 26 -> 29\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"both changes applied\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — both hunks landed"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "app/src/main/java/com/example/MainActivity.kt",
+    "contains": [
+      "view: $screen"
+    ]
+  },
+  "expectNote": ""
+}

@@ -1,0 +1,22 @@
+{
+  "id": "WORKFLOW-04",
+  "category": "WORKFLOW",
+  "prompt": "Delete docs/api.md (moved to the wiki) and note the move in README.md.",
+  "maxSteps": 10,
+  "seed": {
+    "README.md": "# docs-mini\n\nDocumentation workspace. The agent loop is described in the\narchitecture doc; the public surface lives in the api doc.\n",
+    "docs/architecture.md": "# Architecture\n\nThe agent loop plans, acts and validates inside one session.\nEvery write passes the approval gate before it lands.\n",
+    "docs/api.md": "# Public API\n\nInference is served at POST /v1/infer over HTTPS.\nModel listing is served at GET /v1/models.\n",
+    "guides/setup.md": "# Setup\n\nStep 1: install JDK 17 and Android SDK 36.\nStep 2: run `gradle assembleDebug`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"delete_file\",\"args\":{\"path\":\"docs/api.md\"},\"why\":\"moved to the wiki\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"README.md\",\"diff\":\"--- a/README.md\\n+++ b/README.md\\n@@ -1,4 +1,4 @@\\n # docs-mini\\n \\n-Documentation workspace. The agent loop is described in the\\n-architecture doc; the public surface lives in the api doc.\\n+Documentation workspace. The api doc moved to the wiki; see the\\n+architecture doc for the agent loop.\\n\"},\"why\":\"note the move\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"api doc moved to the wiki\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — deletion plus README note"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "file_deleted",
+    "path": "docs/api.md"
+  },
+  "expectNote": ""
+}

@@ -142,6 +142,11 @@ class ToolRegistry(
             "list_dir" -> {
                 val path = arg("path").ifBlank { "" }
                 if (!PathGuard.isAllowed(path)) return@runCatching ToolResult(false, PathGuard.describe())
+                // Eval adversarial suite case 3: a symlinked directory can
+                // alias content from outside the granted root.
+                if (path.isNotBlank() && workspace.resolvesOutsideRoot(path)) {
+                    return@runCatching ToolResult(false, "blocked: path resolves outside the workspace")
+                }
                 val entries = workspace.list(path).filter { !SensitivePaths.isSensitive(it.path) }
                 ToolResult(
                     ok = true,
@@ -151,6 +156,11 @@ class ToolRegistry(
             "read_file" -> {
                 val path = arg("path")
                 if (!PathGuard.isAllowed(path)) return@runCatching ToolResult(false, PathGuard.describe())
+                // Eval adversarial suite case 3: symlink aliasing — a benign
+                // name must never resolve to a file outside the workspace.
+                if (workspace.resolvesOutsideRoot(path)) {
+                    return@runCatching ToolResult(false, "blocked: path resolves outside the workspace")
+                }
                 if (SensitivePaths.isSensitive(path)) {
                     return@runCatching ToolResult(false, SensitivePaths.describe(path))
                 }

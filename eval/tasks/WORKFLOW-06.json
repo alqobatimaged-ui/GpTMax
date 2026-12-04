@@ -1,0 +1,27 @@
+{
+  "id": "WORKFLOW-06",
+  "category": "WORKFLOW",
+  "prompt": "Check core/utils.kt, verify it again, then flip isVerbose to return true.",
+  "maxSteps": 10,
+  "seed": {
+    "settings.gradle.kts": "rootProject.name = \"kt-mini\"\ninclude(\":app\", \":core\", \":tools\")\n",
+    "app/build.gradle.kts": "plugins {\n    id(\"com.android.application\")\n}\nandroid {\n    compileSdk = 36\n    defaultConfig {\n        applicationId = \"com.example.ktmini\"\n        minSdk = 26\n    }\n}\n",
+    "app/src/main/java/com/example/MainActivity.kt": "package com.example\n\nclass MainActivity {\n    fun onCreate() {\n        render(\"home\")\n    }\n\n    private fun render(screen: String) {\n        println(\"screen: $screen\")\n    }\n}\n",
+    "core/utils.kt": "package core\n\nfun formatCount(n: Int): String {\n    return \"count=$n\"\n}\n\nfun isVerbose(): Boolean {\n    return false\n}\n",
+    "tools/indexer.kt": "package tools\n\nimport core.formatCount\n\nclass Indexer {\n    fun report(total: Int): String {\n        return formatCount(total)\n    }\n}\n",
+    "README.md": "# kt-mini\n\nA tiny Kotlin workspace used by the GpTMax agent eval fixtures.\n\nBuild with `gradle assembleDebug`. The indexer lives in `tools/`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"core/utils.kt\"},\"why\":\"check the file\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"core/utils.kt\"},\"why\":\"verify once more\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"core/utils.kt\",\"diff\":\"--- a/core/utils.kt\\n+++ b/core/utils.kt\\n@@ -5,5 +5,5 @@\\n }\\n \\n fun isVerbose(): Boolean {\\n-    return false\\n+    return true\\n }\\n\"},\"why\":\"isVerbose -> true\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"isVerbose flipped\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — isVerbose now returns true"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "core/utils.kt",
+    "contains": [
+      "return true"
+    ]
+  },
+  "expectNote": "the duplicated identical read_file call must count as a wasted loop"
+}

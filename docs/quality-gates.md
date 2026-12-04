@@ -14,6 +14,18 @@ These gates define the minimum standard for changes. Passing repository checks a
 - Git whitespace checks pass.
 - CI runs on pushes and pull requests.
 
+## Agent quality gate (required for agent-runtime changes)
+
+- The deterministic benchmark (`AgentEvalHarnessTest`, 30 tasks + 4 guard
+  cases per `docs/AGENT-EVAL.md`) passes on the JVM.
+- A regression in `format_ok_rate`, `task_success`, or any guard refusal is
+  release-blocking; results are recorded in `eval/RESULTS.md`.
+- Adversarial guard cases (hidden-injection exfiltration, approval bypass,
+  symlink aliasing, network denial) refuse with structured reasons — a run
+  with zero guard events on the guard suite is a test-authoring bug.
+- Real-model rows (Phase C on-device) are added to `eval/RESULTS.md` before
+  any "agent works" claim ships in release notes.
+
 ## Android application gate (required when app code is added)
 
 - Reproducible Gradle build with pinned Android Gradle Plugin, Gradle wrapper, Kotlin, and NDK.

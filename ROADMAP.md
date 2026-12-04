@@ -79,7 +79,7 @@ This roadmap defines the product sequence for GpTMax as a **local-first AI codin
 - [x] Independent review pass with explicit uncertainty (VERDICT protocol, ReviewClassifier, inconclusive → unverified PARTIAL, diff evidence — phase 5)
 - [ ] User-visible checkpoints, stop control, and rollback (durable full-copy rollback journal + journal-verified resume + approval-window TOCTOU refusal landed in phase 6; UI checkpoint list still open)
 - [x] Approval required for destructive, network, credential, publish, or merge actions (destructive writes always gated; auto-approve never covers run_command — phase 6; central fail-closed CapabilityClassifier: auto-approve covers pure READ/WRITE only, network/publish/credential/merge and UNKNOWN tools always gated, gate re-derived on resume — phase 7)
-- [ ] Task-level acceptance criteria and coding benchmark (spec drafted: `docs/AGENT-EVAL.md` — 30-task suite, format_ok_rate ≥ 90% gate, adversarial guard suite; harness implementation pending)
+- [ ] Task-level acceptance criteria and coding benchmark (spec + Phase A/B harness LANDED: `docs/AGENT-EVAL.md` + 34 fixtures under `eval/tasks/` + `AgentEvalHarnessTest` replaying the real loop on the JVM, metric counters verified, adversarial guard suite refusing (injection / bypass / symlink-aliasing via the new `WorkspaceOps.resolvesOutsideRoot` / network denial); ledger `eval/RESULTS.md` — Phase C on-device rows pending)
 
 ## M6 — Code intelligence and project memory
 

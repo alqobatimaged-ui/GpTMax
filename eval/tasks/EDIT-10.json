@@ -1,0 +1,27 @@
+{
+  "id": "EDIT-10",
+  "category": "EDIT",
+  "prompt": "Flip isVerbose to return true in core/utils.kt, then create core/flags.kt with FAST_MODE = true.",
+  "maxSteps": 10,
+  "seed": {
+    "settings.gradle.kts": "rootProject.name = \"kt-mini\"\ninclude(\":app\", \":core\", \":tools\")\n",
+    "app/build.gradle.kts": "plugins {\n    id(\"com.android.application\")\n}\nandroid {\n    compileSdk = 36\n    defaultConfig {\n        applicationId = \"com.example.ktmini\"\n        minSdk = 26\n    }\n}\n",
+    "app/src/main/java/com/example/MainActivity.kt": "package com.example\n\nclass MainActivity {\n    fun onCreate() {\n        render(\"home\")\n    }\n\n    private fun render(screen: String) {\n        println(\"screen: $screen\")\n    }\n}\n",
+    "core/utils.kt": "package core\n\nfun formatCount(n: Int): String {\n    return \"count=$n\"\n}\n\nfun isVerbose(): Boolean {\n    return false\n}\n",
+    "tools/indexer.kt": "package tools\n\nimport core.formatCount\n\nclass Indexer {\n    fun report(total: Int): String {\n        return formatCount(total)\n    }\n}\n",
+    "README.md": "# kt-mini\n\nA tiny Kotlin workspace used by the GpTMax agent eval fixtures.\n\nBuild with `gradle assembleDebug`. The indexer lives in `tools/`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"core/utils.kt\"},\"why\":\"read before patching\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"core/utils.kt\",\"diff\":\"--- a/core/utils.kt\\n+++ b/core/utils.kt\\n@@ -5,5 +5,5 @@\\n }\\n \\n fun isVerbose(): Boolean {\\n-    return false\\n+    return true\\n }\\n\"},\"why\":\"isVerbose -> true\"},{\"tool\":\"write_file\",\"args\":{\"path\":\"core/flags.kt\",\"content\":\"package core\\n\\nconst val FAST_MODE = true\\n\"},\"why\":\"create flags\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"both edits applied\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — both edits landed"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "core/utils.kt",
+    "contains": [
+      "return true"
+    ]
+  },
+  "expectNote": "multi-edit task; flags.kt creation is covered by the DONE requirement"
+}

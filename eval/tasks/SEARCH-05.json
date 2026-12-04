@@ -1,0 +1,24 @@
+{
+  "id": "SEARCH-05",
+  "category": "SEARCH",
+  "prompt": "Find every file referencing /v1/infer.",
+  "maxSteps": 6,
+  "seed": {
+    "README.md": "# docs-mini\n\nDocumentation workspace. The agent loop is described in the\narchitecture doc; the public surface lives in the api doc.\n",
+    "docs/architecture.md": "# Architecture\n\nThe agent loop plans, acts and validates inside one session.\nEvery write passes the approval gate before it lands.\n",
+    "docs/api.md": "# Public API\n\nInference is served at POST /v1/infer over HTTPS.\nModel listing is served at GET /v1/models.\n",
+    "guides/setup.md": "# Setup\n\nStep 1: install JDK 17 and Android SDK 36.\nStep 2: run `gradle assembleDebug`.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"grep\",\"args\":{\"pattern\":\"/v1/infer\"},\"why\":\"locate references\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"answered\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — only docs/api.md references it"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "grep_output_has_files",
+    "contains": [
+      "docs/api.md"
+    ]
+  },
+  "expectNote": ""
+}
