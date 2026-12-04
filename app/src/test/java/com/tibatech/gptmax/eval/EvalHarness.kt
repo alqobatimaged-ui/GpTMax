@@ -18,6 +18,7 @@ import com.tibatech.gptmax.data.settings.GpTMaxSettings
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.testScheduler
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -126,6 +127,14 @@ class EvalHarness(private val scope: TestScope) {
             }
         }
         core.run(AgentTask(task.id, task.prompt, workspaceUri = "ws://eval"))
+        // Drain the test scheduler BEFORE cancelling the collectors. emit()
+        // only ENQUEUES into the subscriber buffer; the UNDISPATCHED collector
+        // only gets scheduled when the main coroutine actually suspends (the
+        // approval gate) or when the scheduler is advanced. A read-only task
+        // runs the whole loop with no real suspension point, so without this
+        // drain every buffered event (steps, completed) would be discarded by
+        // the cancel() calls below and the run would report NO_EVENT.
+        scope.testScheduler.advanceUntilIdle()
         responder.cancel()
         collector.cancel()
 
