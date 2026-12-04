@@ -12,6 +12,15 @@ JVM replay runner (`AgentEvalHarnessTest`) drives the REAL `AgentCore` →
 counters are verified against hand-annotated fixture truth. Phase C (on-device
 runs through `LocalEngine`) produces the first rows below.
 
+**2026-12-04 — Phase A/B suite green in CI.** All 10 harness tests pass
+(151/151 unit tests total) through the android gate on commit `0d3ce8b`,
+including the 30 deterministic task expectations and the 4 adversarial guard
+refusals replayed through the real loop. Two harness-vs-production drifts
+were caught and fixed by this first green run: event-buffer draining in the
+TestScope replay (read-only runs never truly suspend) and the missing
+invalid-regex→literal grep fallback parity (`DirWorkspace` vs production
+`WorkspaceRepository`).
+
 ## Results table
 
 | Date | Model (id + quant) | Backend | format_ok_rate | task_success | wasted_loop_ratio | guard events /100 turns | Run command |
