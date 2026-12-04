@@ -93,6 +93,13 @@ void emitTokens(JNIEnv* env, jobject listener, jmethodID onToken,
         jstring js = env->NewStringUTF(p.c_str());
         env->CallVoidMethod(listener, onToken, js);
         env->DeleteLocalRef(js);
+        // A Kotlin callback exception must never stay pending across further
+        // JNI calls (calling most JNI functions with a pending exception is
+        // fatal): clear it and let the cooperative stop flag end the loop.
+        if (env->ExceptionCheck() == JNI_TRUE) {
+            env->ExceptionClear();
+            g_cancelled.store(true);
+        }
     }
 }
 
@@ -192,9 +199,21 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeGenerate(
     // --- tokenize -------------------------------------------------------------
     const int32_t maxPromptTokens = g_engine.n_ctx - 8 - (maxTokens > 0 ? maxTokens : 512);
     std::vector<llama_token> tokens(std::max(64, maxPromptTokens));
-    const int32_t nPrompt = llama_tokenize(
+    int32_t nPrompt = llama_tokenize(
         g_engine.vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
         tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+    // llama_tokenize returns the NEGATED needed token count when the buffer
+    // is too small. Grow once and retry — previously an over-long prompt
+    // silently produced an empty completion instead of generating.
+    if (nPrompt < 0) {
+        const auto needed64 = -static_cast<int64_t>(nPrompt); // negated needed token count
+        if (needed64 > 0 && needed64 <= 262144) { // bounded: a real tokenize error stays an error
+            tokens.resize(static_cast<size_t>(needed64));
+            nPrompt = llama_tokenize(
+                g_engine.vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+        }
+    }
     if (nPrompt <= 0) {
         if (listenerRef != nullptr) env->DeleteGlobalRef(listenerRef);
         return env->NewStringUTF("");
