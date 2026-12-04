@@ -6,6 +6,7 @@ All notable changes to GpTMax are documented in this file. The format follows [K
 
 ### Added
 
+- 2026-12-04 — Vendor-pin consistency gate: `scripts/ci/check_vendor_pin.py` fails CI when the llama.cpp pin documented in `app/src/main/cpp/VENDOR.md` drifts from the `LLAMA_PIN` vendored by the build workflow. Issue #2 (CVE-2026-43622 / CVE-2026-70639) resolved with upstream evidence: the referenced fix commit landed 2025-12-17, the vendored pin is 2026-11-22 (postdates the fix, past b7446), `new_1batch`/`bench_1model` are absent from the vendored tree, and examples/tests/server are not compiled (`LLAMA_BUILD_*` OFF).
 - 2026-12-03 — Central fail-closed capability gate (Phase 7): one classifier maps every tool to READ / WRITE / PROCESS / NETWORK / PUBLISH / CREDENTIAL / MERGE / UNKNOWN; freshly parsed plans and resume snapshots both re-derive gating from it; network/publish/credential/merge and UNKNOWN tools can never be auto-approved.
 - 2026-12-03 — SHA-256-verified model downloads: streamed hashing, constant-time comparison against the catalog (HuggingFace LFS oids) before a download is finalized; corrupted or tampered artifacts are deleted and reported, never exposed to the engine. targetSdk/compileSdk raised to 36 (Android 16) with AGP 8.10.1 / Gradle 8.11.1.
 - 2026-11-25 — Google Play readiness pass: permission minimization (INTERNET-only), bilingual landing site with a full privacy policy (the Play Console Privacy Policy URL), and a release checklist with exact Data Safety form answers.

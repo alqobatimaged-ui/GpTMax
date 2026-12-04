@@ -7,6 +7,10 @@ These gates define the minimum standard for changes. Passing repository checks a
 - Required project documentation exists.
 - Required Markdown files have a title and no trailing whitespace.
 - No model weights, common private-key files, or oversized binaries are tracked.
+- The llama.cpp pin documented in `app/src/main/cpp/VENDOR.md` matches the
+  `LLAMA_PIN` vendored by `.github/workflows/android-build.yml`
+  (`scripts/ci/check_vendor_pin.py`); upstream advisory cross-checks follow
+  the procedure recorded in issue #2.
 - Git whitespace checks pass.
 - CI runs on pushes and pull requests.
 
