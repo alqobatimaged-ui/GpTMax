@@ -81,7 +81,13 @@ class DirWorkspace private constructor(val root: File) : WorkspaceOps {
     }
 
     override suspend fun grep(pattern: String, maxFiles: Int): List<WorkspaceRepository.GrepHit> {
-        val regex = runCatching { Regex(pattern) }.getOrNull() ?: return emptyList()
+        // Behavior parity with the production WorkspaceRepository.grep: an
+        // invalid regex (a small model commonly emits unescaped parentheses,
+        // e.g. "render(") degrades to a LITERAL search instead of silently
+        // returning no matches. The SEARCH-06 fixture pins this parity.
+        if (pattern.isBlank()) return emptyList()
+        val regex = runCatching { Regex(pattern) }
+            .getOrElse { Regex(Regex.escape(pattern)) }
         val hits = mutableListOf<WorkspaceRepository.GrepHit>()
         var filesWalked = 0
         root.walkTopDown().forEach { f ->
