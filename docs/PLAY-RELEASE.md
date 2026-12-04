@@ -16,7 +16,7 @@ changes — Play policy requires the declarations to be truthful.
 | File access | Scoped SAF user grant only (no `MANAGE_EXTERNAL_STORAGE`) | `WorkspaceRepository` |
 | Release build passes CI | R8/minified `assembleRelease` gate green | CI `release` job |
 | Model download integrity | SHA-256 verified against catalog (LFS `oid`) before the file is finalized; corrupted artifacts never reach the engine | `ModelRepository.kt` |
-| Privacy policy URL | `landing/privacy-policy.html` (host on Vercel — see `landing/README.md`) | Play Console → App content |
+| Privacy policy URL | `landing/privacy-policy.html` — auto-published to GitHub Pages on every `landing/**` push (Vercel optional; see `landing/README.md`) | Play Console → App content |
 | No committed secrets | CI-enforced repo quality checks; API keys live in user DataStore only | `.github/workflows/repository-quality.yml` |
 | Data deleted on uninstall | All user data is app-private; `allowBackup=false` | manifest |
 
@@ -50,7 +50,11 @@ Answer exactly as the app behaves — no collection by the developer:
 | API key handling | Key is entered by the user, stored app-privately, sent only to the user-configured endpoint. Declare under "App activity → Other" if Console requires an entry; otherwise covered by the shared-data row. |
 
 Also in App content:
-- **Privacy policy URL**: the deployed `/privacy-policy` URL (Vercel).
+- **Privacy policy URL**: the published site URL — default
+  `https://tibatechapp-ship-it.github.io/GpTMax/privacy-policy.html`
+  (GitHub Pages, automatic via `.github/workflows/deploy-landing.yml`), or the
+  Vercel domain if you import the project there (both paths in
+  `landing/README.md`).
 - **Ads**: no ads.
 - **Content rating questionnaire**: no violence/sex/gambling/health claims;
   sharable user content = no (agent output is local-only); expect **Everyone
