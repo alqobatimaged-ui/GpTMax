@@ -87,16 +87,29 @@ class Phase1DataSafetyTests {
 
     @Test
     fun `command path arguments cannot escape the sandbox`() {
+        // Phase 9 contract: RELATIVE paths are the point (commands address
+        // the read-only workspace snapshot), so what must stay denied is
+        // everything that could REACH OUTSIDE it — absolute paths, home
+        // expansion, '..' segments, and long flags carrying paths.
         for (bad in listOf(
             "cat /data/local/tmp/secret.txt",
             "cat ../../data/App.kt",
             "grep -r pattern --exclude=/etc/passwd .",
-            "cat C:\\Users\\x\\file",
-            "head -c 100 ./sub/file.txt",
+            "cat ~/secret.txt",
+            "ls ..",
+            "grep -r secret ../..",
         )) {
             val verdict = CommandIsolation.validate(bad)
             assertTrue("$bad must be denied", verdict is CommandIsolation.Verdict.Denied)
         }
+    }
+
+    @Test
+    fun `relative paths address the workspace snapshot`() {
+        // Phase 9: the scratch cwd holds a read-only snapshot, so relative
+        // paths are legal — traversal-proof rules cover the rest.
+        assertTrue(CommandIsolation.validate("grep -rn pattern app/src") is CommandIsolation.Verdict.Allowed)
+        assertTrue(CommandIsolation.validate("head -c 100 sub/file.txt") is CommandIsolation.Verdict.Allowed)
     }
 
     @Test
