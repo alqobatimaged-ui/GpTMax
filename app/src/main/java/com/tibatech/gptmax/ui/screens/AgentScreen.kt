@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
@@ -21,12 +22,14 @@ import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +45,9 @@ import com.tibatech.gptmax.core.agent.AgentPhase
 import com.tibatech.gptmax.core.agent.AgentStep
 import com.tibatech.gptmax.core.agent.ResumableRun
 
+/** Newest console lines kept visible in the terminal panel. */
+private const val CONSOLE_LINES = 40
+
 @Composable
 fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
     val phase by viewModel.phase.collectAsState()
@@ -52,6 +58,8 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
     val perf by viewModel.perf.collectAsState()
     val resumable by viewModel.resumable.collectAsState()
     var goal by remember { mutableStateOf("") }
+    // Phase 8: the console auto-scrolls to the newest line as the agent works.
+    val listState = rememberLazyListState()
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding(),
@@ -101,6 +109,7 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -153,14 +162,59 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                 StepCard(step)
             }
 
-            // ---- log ---------------------------------------------------------------
-            items(logs.size) { i ->
+            // ---- developer terminal (phase 8) ----------------------------------
+            // 2026-12-05 field report: the agent must WORK in a terminal like
+            // a real console. Every agent event now lands in one dark,
+            // monospace, prompt-tagged panel that auto-scrolls, instead of a
+            // loose list of gray log lines.
+            if (logs.isNotEmpty()) {
+                item { TerminalConsole(logs) }
+            }
+        }
+        LaunchedEffect(logs.size, steps.size) {
+            val target = listState.layoutInfo.totalItemsCount - 1
+            if (target > 0) listState.animateScrollToItem(target)
+        }
+    }
+}
+
+@Composable
+private fun TerminalConsole(logs: List<String>) {
+    val lines = logs.flatMap { it.split('\n') }.takeLast(CONSOLE_LINES)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0F14)),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "gptmax@device:~/workspace $ agent --run",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF7EE787),
+            )
+            lines.forEach { line ->
+                val color = when {
+                    line.contains("failed", ignoreCase = true) ||
+                        line.contains("error", ignoreCase = true) ||
+                        line.contains("cancelled", ignoreCase = true) ||
+                        line.contains("rejected", ignoreCase = true) -> Color(0xFFFF7B72)
+                    line.contains("approval", ignoreCase = true) -> Color(0xFFE3B341)
+                    line.startsWith("perf:") || line.startsWith("plan via") ||
+                        line.startsWith("memory:") -> Color(0xFF8B949E)
+                    line.contains("resum", ignoreCase = true) ||
+                    line.contains("identity", ignoreCase = true) -> Color(0xFF79C0FF)
+                    line.contains("completed", ignoreCase = true) -> Color(0xFF7EE787)
+                    else -> Color(0xFFC9D1D9)
+                }
                 Text(
-                    logs[i],
+                    "> $line",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    color = color,
                 )
             }
         }
