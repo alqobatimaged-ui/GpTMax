@@ -4,6 +4,7 @@ import com.tibatech.gptmax.core.context.ContextBudget
 import com.tibatech.gptmax.core.context.ContextBuilder
 import com.tibatech.gptmax.core.guardrails.ApprovalGate
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
+import com.tibatech.gptmax.core.memory.ProjectMemory
 import com.tibatech.gptmax.core.prompts.PromptTemplates
 import com.tibatech.gptmax.core.router.InferenceRouter
 import com.tibatech.gptmax.core.router.LlmRequest
@@ -70,6 +71,13 @@ class AgentCore(
     private val context: ContextBuilder,
     private val approval: ApprovalGate,
     private val resumeStore: RunResumeStore? = null,
+    /**
+     * Phase 8 (2026-12-05, developer memory): when wired, the agent recalls
+     * durable per-workspace facts BEFORE planning and records what each run
+     * learned after it — the plan then starts from evidence instead of
+     * guesses, which is the cheapest way to lift a small local model.
+     */
+    private val memory: ProjectMemory? = null,
     private val maxSteps: Int = MAX_STEPS,
 ) {
 
@@ -128,7 +136,7 @@ class AgentCore(
             } else {
                 emit(AgentEvent.PhaseChanged(AgentPhase.PLANNING))
                 val planStart = now()
-                val plan = plan(task.goal)
+                val plan = plan(task)
                 emit(AgentEvent.Metrics("planning", elapsed(planStart)))
                 if (plan.isEmpty()) {
                     resumeStore?.clear()
@@ -337,6 +345,9 @@ class AgentCore(
             }
             emit(AgentEvent.Completed(finalSummary, validation.source.name, status))
             emit(AgentEvent.PhaseChanged(status.toPhase()))
+            // Phase 8 (developer memory): the next run plans from what THIS
+            // run learned — outcome, touched files, why it stopped.
+            recordMemory(task, status, finalSummary, executed)
             // Phase 5 resumability policy: only a fully DONE run clears the
             // snapshot — a partial/blocked/unverified run stays resumable so
             // the user can fix the blocker and retry exactly the steps that
@@ -345,9 +356,18 @@ class AgentCore(
                 resumeStore?.clear()
             } else {
                 persistSnapshot(bounded, task, "ACTING", runStart)
-                emit(AgentEvent.Log("run kept resumable (status: ${status.name.lowercase()})"))
+                emit(AgentEvent.Log("run kept resumable (status: ${status.name.lowercase()}))"))
             }
         } catch (t: Throwable) {
+            // Phase 8: a crash is also a fact — the next run should not walk
+            // into the same dead end blind.
+            runCatching {
+                memory?.remember(
+                    task.workspaceUri,
+                    MEMORY_KIND_RUN,
+                    "failed: ${(t.message ?: t.javaClass.simpleName).take(200)}",
+                )
+            }
             emit(AgentEvent.Failed(t.message ?: t.javaClass.simpleName))
             emit(AgentEvent.PhaseChanged(AgentPhase.FAILED))
         } finally {
@@ -356,13 +376,25 @@ class AgentCore(
     }
 
     // ------------------------------------------------------------------ plan
-    private suspend fun plan(goal: String): List<AgentStep> {
+    private suspend fun plan(task: AgentTask): List<AgentStep> {
         val repoMap = context.repoMap()
+        // Phase 8 (developer memory): durable facts from previous runs are
+        // injected into BOTH prompt halves so a weak model plans from
+        // evidence instead of guessing the project layout again.
+        val memoryLines = memory?.recall(task.workspaceUri).orEmpty()
+        if (memoryLines.isNotEmpty()) {
+            emit(
+                AgentEvent.Log(
+                    "memory: ${memoryLines.size} fact(s) recalled from previous runs",
+                ),
+            )
+        }
+        val joined = memoryLines.joinToString("\n")
         val raw = router.completeWithFallback(
             LlmRequest(
                 messages = listOf(
-                    PromptTemplates.planSystem(repoMap),
-                    PromptTemplates.planUser(goal, repoMap),
+                    PromptTemplates.planSystem(repoMap, joined),
+                    PromptTemplates.planUser(task.goal, repoMap, joined),
                 ),
                 maxTokens = 1024,
                 temperature = 0.1f,
@@ -373,7 +405,54 @@ class AgentCore(
             InferenceSafety.sanitize(raw.text, 200)))
         // A typed failure must never reach PlanParser as if it were a plan.
         if (InferenceSafety.isFailureText(raw.text)) return emptyList()
-        return PlanParser.parse(InferenceSafety.sanitize(raw.text))
+        var steps = PlanParser.parse(InferenceSafety.sanitize(raw.text))
+        // Phase 8 (weak-model scaffold): a near-miss plan gets exactly ONE
+        // corrective re-ask quoting the bad output with the exact schema —
+        // most small-model formatting failures convert to a valid plan
+        // instead of failing the whole run.
+        if (steps.isEmpty()) {
+            emit(AgentEvent.Log("plan not parseable — one corrective repair attempt"))
+            val repair = router.completeWithFallback(
+                LlmRequest(
+                    messages = listOf(PromptTemplates.planRepairSystem(raw.text)),
+                    maxTokens = 1024,
+                    temperature = 0.1f,
+                ),
+                TaskKind.PLAN,
+            )
+            if (!InferenceSafety.isFailureText(repair.text)) {
+                steps = PlanParser.parse(InferenceSafety.sanitize(repair.text))
+            }
+            if (steps.isNotEmpty()) {
+                emit(AgentEvent.Log("plan repaired — ${steps.size} step(s) parsed"))
+            }
+        }
+        return steps
+    }
+
+    /**
+     * Phase 8 (developer memory): persist what this run LEARNED so the next
+     * plan starts from facts instead of guesses — the honest outcome plus
+     * the files it actually touched. Run by run this is what turns the small
+     * local model into a developer that knows the project.
+     */
+    private fun recordMemory(
+        task: AgentTask,
+        status: CompletionStatus,
+        summary: String,
+        executed: List<AgentStep>,
+    ) {
+        val mem = memory ?: return
+        val key = task.workspaceUri
+        runCatching {
+            mem.remember(key, MEMORY_KIND_RUN, "${status.name.lowercase()}: ${summary.take(200)}")
+            executed
+                .filter { it.status == AgentStep.Status.DONE }
+                .mapNotNull { pathArg(it) }
+                .distinct()
+                .take(MEMORY_FILES_PER_RUN)
+                .forEach { mem.remember(key, MEMORY_KIND_FILE, "previous run edited/read: $it") }
+        }
     }
 
     // ------------------------------------------------------------------ resume
@@ -466,6 +545,13 @@ class AgentCore(
 
     private companion object {
         const val MAX_STEPS = 24
+
+        /** Phase 8: memory kinds used by [recordMemory] and the crash path. */
+        const val MEMORY_KIND_RUN = "run"
+        const val MEMORY_KIND_FILE = "file"
+
+        /** Phase 8: at most this many touched files are remembered per run. */
+        const val MEMORY_FILES_PER_RUN = 6
 
         /** Per-observation cap before budgeting (review #5). */
         const val OBSERVATION_CHARS = 200
