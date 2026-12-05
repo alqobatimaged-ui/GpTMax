@@ -9,6 +9,7 @@ import com.tibatech.gptmax.core.prompts.PromptTemplates
 import com.tibatech.gptmax.core.router.InferenceRouter
 import com.tibatech.gptmax.core.router.LlmRequest
 import com.tibatech.gptmax.core.router.TaskKind
+import com.tibatech.gptmax.core.science.ScienceOrchestrator
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -414,7 +415,15 @@ class AgentCore(
                 ),
             )
         }
-        val joined = memoryLines.joinToString("\n")
+        // Scientific reference (2026-12-06): a science-flavored goal hands
+        // the RELEVANT LAWS to the planner — rules-first, examples-last,
+        // the cheapest way to keep a small model from mis-remembering a
+        // formula mid-plan. Non-science goals get nothing here.
+        val scienceLines = runCatching { ScienceOrchestrator.augment(task.goal) }.getOrNull().orEmpty()
+        if (scienceLines.isNotEmpty()) {
+            emit(AgentEvent.Log("science: ${scienceLines.size} rule(s) injected into planning"))
+        }
+        val joined = (memoryLines + scienceLines).joinToString("\n")
         val raw = router.completeWithFallback(
             LlmRequest(
                 messages = listOf(

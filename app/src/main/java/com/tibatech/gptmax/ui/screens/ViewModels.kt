@@ -15,6 +15,7 @@ import com.tibatech.gptmax.core.agent.toPhase
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
 import com.tibatech.gptmax.core.prompts.IdentityCard
 import com.tibatech.gptmax.core.prompts.PromptTemplates
+import com.tibatech.gptmax.core.science.ScienceOrchestrator
 import com.tibatech.gptmax.core.router.ChatMessage
 import com.tibatech.gptmax.core.router.LlmRequest
 import com.tibatech.gptmax.core.router.Source
@@ -91,6 +92,20 @@ class ChatViewModel : ViewModel() {
                 db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
                 db.messageDao().insert(
                     MessageEntity(sessionId = sid, role = "assistant", content = identity, source = "identity"),
+                )
+                return@launch
+            }
+            // Scientific reference (2026-12-06): math/physics/chemistry
+            // queries get the DETERMINISTIC layer — solvers compute exact
+            // numbers, the rule catalog hands the right law. A 2B local
+            // model cannot guarantee arithmetic; this layer can. Nothing
+            // leaves the device, and a non-science query falls through
+            // to the normal model pipeline untouched.
+            val science = ScienceOrchestrator.answer(trimmed)
+            if (science != null) {
+                db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
+                db.messageDao().insert(
+                    MessageEntity(sessionId = sid, role = "assistant", content = science.text, source = "science"),
                 )
                 return@launch
             }
@@ -276,6 +291,19 @@ class AgentViewModel : ViewModel() {
             perf.value = emptyList()
             appendLog("[local identity card — answered offline, no model call]")
             appendLog(identity)
+            phase.value = AgentPhase.IDLE
+            return
+        }
+        // Scientific reference: a math/physics/chemistry question typed into
+        // the AGENT tab is a REFERENCE request, not a coding task — answer it
+        // from the deterministic layer instead of starting a plan run.
+        val science = ScienceOrchestrator.answer(trimmed)
+        if (science != null) {
+            steps.value = emptyList()
+            perf.value = emptyList()
+            logs.value = emptyList()
+            appendLog("[scientific reference — answered offline, no model call]")
+            appendLog(science.text)
             phase.value = AgentPhase.IDLE
             return
         }
