@@ -258,6 +258,7 @@ jobs:
       - name: Download debug APK artifact
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --name gptmax-debug-apk --dir apk
@@ -266,7 +267,7 @@ jobs:
       - name: Publish the rolling `latest` release
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           TAG="latest"
@@ -292,8 +293,8 @@ jobs:
           to `main`. It is the debug signing variant — install the NEW apk
           over the old one; uninstall first only if the system refuses.
           EOF
-          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release delete "$TAG" -R "$REPO" --yes --cleanup-tag || true
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag || true
           fi
-          gh release create "$TAG" apk/app-debug.apk -R "$REPO" \
+          gh release create "$TAG" apk/app-debug.apk \
             --title "$TITLE" --notes-file release-notes.md
