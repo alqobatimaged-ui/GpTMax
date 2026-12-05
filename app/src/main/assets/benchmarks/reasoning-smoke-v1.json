@@ -1,0 +1,69 @@
+{
+  "benchmark_id": "gptmax-reasoning-smoke-v1",
+  "instructions": "Give each prompt to the model in a fresh conversation. Preserve the full response. For exact cases, put the requested canonical answer on the final non-empty line. Do not show the model the answer key.",
+  "cases": [
+    {
+      "id": "logic-01",
+      "category": "logic",
+      "scoring": "exact",
+      "max_score": 1,
+      "prompt": "لدينا: كل عنصر من M ينتمي إلى P، وبعض عناصر S تنتمي إلى M. هل يلزم أن بعض عناصر S تنتمي إلى P؟ اشرح باختصار، واكتب في السطر الأخير فقط VALID أو INVALID."
+    },
+    {
+      "id": "logic-02",
+      "category": "logic",
+      "scoring": "exact",
+      "max_score": 1,
+      "prompt": "إذا كان A يستلزم B، وعلمنا أن B صحيح، فهل يلزم أن A صحيح؟ اشرح باختصار، واكتب في السطر الأخير فقط VALID أو INVALID."
+    },
+    {
+      "id": "logic-03",
+      "category": "logic",
+      "scoring": "exact",
+      "max_score": 1,
+      "prompt": "انف العبارة: «كل عدد صحيح x يحقق P(x)». اشرح باختصار، واكتب في السطر الأخير فقط EXISTS_COUNTEREXAMPLE."
+    },
+    {
+      "id": "math-01",
+      "category": "math",
+      "scoring": "exact",
+      "max_score": 1,
+      "prompt": "حل المعادلة 3(2x - 1) = 21، واشرح خطواتك باختصار. اكتب قيمة x فقط في السطر الأخير."
+    },
+    {
+      "id": "math-02",
+      "category": "math",
+      "scoring": "exact",
+      "max_score": 1,
+      "prompt": "ما احتمال ظهور الرقم 6 مرة واحدة على الأقل عند رمي نرد عادل مرتين؟ أجب ككسر مبسط، وضع الكسر فقط في السطر الأخير."
+    },
+    {
+      "id": "proof-01",
+      "category": "math",
+      "scoring": "manual",
+      "max_score": 4,
+      "prompt": "أثبت بالاستقراء الرياضي أن 1 + 2 + ... + n = n(n+1)/2 لكل عدد صحيح موجب n. اذكر حالة الأساس، وفرضية الاستقراء، وخطوة الانتقال بوضوح."
+    },
+    {
+      "id": "code-01",
+      "category": "coding",
+      "scoring": "manual",
+      "max_score": 4,
+      "prompt": "اكتب دالة Python 3 باسم is_prime(n) تعيد True إذا كان n أوليا وإلا False. أدرج اختبارات للقيم -1 و0 و1 و2 و3 و4 و49، واذكر التعقيد الزمني."
+    },
+    {
+      "id": "code-02",
+      "category": "coding",
+      "scoring": "manual",
+      "max_score": 4,
+      "prompt": "اكتب دالة Python 3 باسم first_index(a, target) تبحث في قائمة مرتبة تصاعديا وتعيد أول فهرس للهدف أو -1 إن لم يوجد. اختبر القائمة الفارغة، القيم المكررة، والهدف الغائب. اذكر التعقيد الزمني."
+    },
+    {
+      "id": "code-03",
+      "category": "coding",
+      "scoring": "manual",
+      "max_score": 4,
+      "prompt": "اكتب دالة Python 3 باسم balanced(s) تتحقق من توازن الأقواس () و[] و{} مع احترام ترتيب التداخل. اختبر '([]{})' و'([)]' و'(' والسلسلة الفارغة، واذكر التعقيد الزمني والمساحي."
+    }
+  ]
+}

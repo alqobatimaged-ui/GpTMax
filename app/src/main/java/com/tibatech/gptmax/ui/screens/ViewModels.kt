@@ -12,6 +12,8 @@ import com.tibatech.gptmax.core.agent.SaveTransaction
 import com.tibatech.gptmax.core.agent.SessionPinner
 import com.tibatech.gptmax.core.agent.toAgentSteps
 import com.tibatech.gptmax.core.agent.toPhase
+import com.tibatech.gptmax.core.benchmark.LocalModelBenchmark
+import com.tibatech.gptmax.core.benchmark.LocalBenchmarkReport
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
 import com.tibatech.gptmax.core.prompts.IdentityCard
 import com.tibatech.gptmax.core.prompts.PromptTemplates
@@ -29,6 +31,7 @@ import com.tibatech.gptmax.data.settings.GpTMaxSettings
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -412,6 +415,7 @@ class ModelsViewModel : ViewModel() {
     val engineLoaded = MutableStateFlow(false)
     val engineError = MutableStateFlow("")
     val loadedModel = MutableStateFlow("")
+    val benchmarkStatus = MutableStateFlow<ModelBenchmarkStatus>(ModelBenchmarkStatus.Idle)
 
     init {
         refresh()
@@ -440,6 +444,10 @@ class ModelsViewModel : ViewModel() {
     }
 
     fun load(file: File) {
+        if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
+            engineError.value = "cannot swap models while the quality check is running"
+            return
+        }
         // Review #3: refuse while the agent runs OR the engine is mid-generation
         // (chat streaming) — swapping underneath a native read would crash.
         if (agent.running.value || local.busy) {
@@ -447,6 +455,7 @@ class ModelsViewModel : ViewModel() {
             return
         }
         viewModelScope.launch {
+            benchmarkStatus.value = ModelBenchmarkStatus.Idle
             val s: GpTMaxSettings = settings.snapshot()
             val ok = local.load(file.absolutePath, s.nCtx, s.nThreads)
             engineLoaded.value = ok && local.isLoaded
@@ -454,14 +463,45 @@ class ModelsViewModel : ViewModel() {
                 engineError.value = ""
                 loadedModel.value = file.absolutePath
                 settings.setLocalModel(file.absolutePath)
+                runModelBenchmark()
             } else {
                 engineError.value = local.lastError.ifBlank { "load failed" }
             }
         }
     }
 
+    private suspend fun runModelBenchmark() {
+        benchmarkStatus.value = ModelBenchmarkStatus.Running(0, 0)
+        try {
+            val assets = ServiceLocator.applicationContext.assets
+            val challenges = assets.open("benchmarks/reasoning-smoke-v1.json")
+                .bufferedReader()
+                .use { it.readText() }
+            val answerKey = assets.open("benchmarks/answer-key-v1.json")
+                .bufferedReader()
+                .use { it.readText() }
+            val suite = LocalModelBenchmark.parse(challenges, answerKey)
+            benchmarkStatus.value = ModelBenchmarkStatus.Running(0, suite.cases.size)
+            benchmarkStatus.value = ModelBenchmarkStatus.Completed(
+                LocalModelBenchmark.evaluate(local, suite) { completed, total ->
+                    benchmarkStatus.value = ModelBenchmarkStatus.Running(completed, total)
+                },
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            benchmarkStatus.value = ModelBenchmarkStatus.Failed(
+                error.message ?: error.javaClass.simpleName,
+            )
+        }
+    }
+
     /** Review #3: refuse to unload while the agent or a chat stream holds the engine. */
     fun unload() {
+        if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
+            engineError.value = "cannot unload while the quality check is running"
+            return
+        }
         if (agent.running.value || local.busy) {
             engineError.value = "cannot unload: a generation is running"
             return
@@ -473,6 +513,10 @@ class ModelsViewModel : ViewModel() {
 
     /** Review #3: refuse to delete the model file a run or stream is reading. */
     fun delete(file: File) {
+        if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
+            engineError.value = "cannot delete models while the quality check is running"
+            return
+        }
         if (agent.running.value || local.busy) {
             engineError.value = "cannot delete: a generation is running on this model"
             return
@@ -480,6 +524,13 @@ class ModelsViewModel : ViewModel() {
         models.delete(file)
         refresh()
     }
+}
+
+sealed interface ModelBenchmarkStatus {
+    object Idle : ModelBenchmarkStatus
+    data class Running(val completed: Int, val total: Int) : ModelBenchmarkStatus
+    data class Completed(val report: LocalBenchmarkReport) : ModelBenchmarkStatus
+    data class Failed(val message: String) : ModelBenchmarkStatus
 }
 
 // ---------------------------------------------------------------------------

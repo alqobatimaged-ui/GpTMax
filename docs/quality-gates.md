@@ -12,6 +12,7 @@ These gates define the minimum standard for changes. Passing repository checks a
   (`scripts/ci/check_vendor_pin.py`); upstream advisory cross-checks follow
   the procedure recorded in issue #2.
 - Git whitespace checks pass.
+- The offline benchmark scorer tests pass; this validates scoring behavior, not model quality.
 - CI runs on pushes and pull requests.
 
 ## Agent quality gate (required for agent-runtime changes)

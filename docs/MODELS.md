@@ -95,5 +95,12 @@ Verified from `github.com/ShinMegamiBoson/lookatmyquant` (MIT, 625★):
 ## Adding a model
 
 1. Put the GGUF in `files/models/` (via Models tab download or adb push).
-2. Tap **Load** — the engine reports errors in the card.
+2. Tap **Load** — after a successful load, the app runs the local reasoning
+   smoke check and shows its score in the Models screen.
 3. Tune context/threads in Settings if the device struggles.
+
+The smoke check is read-only and local: it sends five short challenge prompts
+to the loaded model, compares their final lines with the bundled answer key,
+and does not update model weights or prevent using a lower-scoring model.
+Proof and coding cases are available in `benchmarks/README.md` for manual
+evaluation; the app does not execute generated code during the automatic check.
