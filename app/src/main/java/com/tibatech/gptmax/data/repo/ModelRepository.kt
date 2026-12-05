@@ -1,14 +1,16 @@
 package com.tibatech.gptmax.data.repo
 
 import android.content.Context
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
-import java.security.MessageDigest
 
 /**
  * GGUF model catalog + downloader. Sizes are the exact LFS byte counts of the
@@ -117,6 +119,22 @@ sealed class DownloadState {
     data class Progress(val bytes: Long, val total: Long) : DownloadState() {
         val fraction: Float get() = if (total > 0) bytes.toFloat() / total else 0f
     }
+
+    /**
+     * 2026-12-05 field report: the connection dropped mid-download. The
+     * partial `.part` file is KEPT on disk; this state carries the offset the
+     * next attempt resumes from and the auto-retry counter, so the user sees
+     * that the transfer continues from where it stopped — never from zero.
+     */
+    data class Retrying(
+        val bytes: Long,
+        val total: Long,
+        val attempt: Int,
+        val reason: String,
+    ) : DownloadState() {
+        val fraction: Float get() = if (total > 0) bytes.toFloat() / total else 0f
+    }
+
     data class Done(val file: File) : DownloadState()
     data class Error(val message: String) : DownloadState()
 }
@@ -146,9 +164,48 @@ object DownloadIntegrity {
     private val HEX_64 = Regex("^[0-9a-f]{64}$")
 }
 
+/**
+ * 2026-12-05 resumable-download decision table. Pure JVM — pinned by
+ * DownloadResumeTests. Given the bytes already on disk in the `.part` file
+ * and the expected artifact size, decides what the next network attempt does:
+ *
+ * - FRESH: no usable partial (missing / empty / larger than the artifact —
+ *   the only "corrupt partial" case we cannot trust), start at zero;
+ * - VERIFY-ONLY: the partial file already holds EXACTLY `total` bytes (the
+ *   transfer finished but the rename never happened) — skip the network
+ *   entirely and go straight to SHA-256 verification;
+ * - RESUME: send `Range: bytes=<offset>-`, append to the partial file and
+ *   continue the digest from the seeded state.
+ */
+object DownloadResume {
+
+    sealed class Decision {
+        data class Fresh(val why: String) : Decision()
+        data class Resume(val offset: Long) : Decision()
+        object VerifyOnly : Decision()
+    }
+
+    fun plan(partBytes: Long, totalBytes: Long): Decision = when {
+        partBytes <= 0 || totalBytes <= 0 -> Fresh("no usable partial file")
+        partBytes > totalBytes -> Fresh("partial file larger than the artifact — restart clean")
+        partBytes == totalBytes -> VerifyOnly
+        else -> Resume(partBytes)
+    }
+}
+
 class ModelRepository(private val context: Context) {
 
-    private val client = OkHttpClient.Builder().build()
+    /**
+     * Generous per-op timeouts: a stall raises IOException, which the
+     * resumable loop converts into an automatic Range-resume retry instead
+     * of a user-visible failure. No call timeout — a 9 GB transfer may
+     * legitimately run for an hour.
+     */
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
 
     val modelsDir: File
         get() = File(context.filesDir, "models").apply { mkdirs() }
@@ -160,65 +217,186 @@ class ModelRepository(private val context: Context) {
         installed().firstOrNull { it.name.equals(entry.fileName, ignoreCase = true) }
 
     /**
-     * Streams the GGUF to app-private storage with progress events. The
-     * stream is hashed while it is written and verified against the catalog
+     * Resumable GGUF download (2026-12-05 field report: "the download reaches
+     * half, the connection cuts, and it restarts from zero").
+     *
+     * The old loop DELETED the `.part` file on every error, so a 7 GB
+     * download that dropped at 60% restarted from zero. Now:
+     *
+     * - the partial file is NEVER deleted on a network error;
+     * - every attempt sends `Range: bytes=<partLen>-` and appends on 206;
+     * - the SHA-256 digest is seeded from the bytes already on disk, so the
+     *   final verification always covers the WHOLE file (a resumed download
+     *   is verified exactly like a fresh one);
+     * - a server that ignores Range (200 instead of 206) restarts cleanly;
+     * - transient failures auto-retry with backoff up to [MAX_AUTO_RETRIES]
+     *   times, emitting [DownloadState.Retrying] between attempts; after the
+     *   last retry the error message tells the user the partial file is kept
+     *   and pressing Download RESUMES from where it stopped;
+     * - user cancellation keeps the partial file too — leaving the Models
+     *   screen mid-download never costs the already-transferred bytes.
+     *
+     * Stream is hashed while written and verified against the catalog
      * SHA-256 BEFORE the `.part` file is renamed into place — a corrupted or
      * tampered artifact is never exposed to the engine.
      */
     fun download(entry: ModelCatalogEntry): Flow<DownloadState> = flow {
         val target = File(modelsDir, entry.fileName)
         val tmp = File(modelsDir, "${entry.fileName}.part")
-        try {
-            val request = Request.Builder().url(entry.url).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    emit(DownloadState.Error("HTTP ${response.code} — ${entry.url}"))
-                    return@flow
+        var attempt = 0
+        var lastFailure: String? = null
+        while (true) {
+            attempt++
+            val failure = attemptOnce(entry, tmp) { bytes, total ->
+                emit(DownloadState.Progress(bytes, total))
+            }
+            if (failure == null) {
+                if (tmp.renameTo(target)) {
+                    emit(DownloadState.Done(target))
+                } else {
+                    emit(DownloadState.Error("could not finalize ${target.name}"))
                 }
-                val total = response.body?.contentLength() ?: entry.sizeBytes
-                val input = response.body?.byteStream()
-                    ?: run { emit(DownloadState.Error("empty body")); return@flow }
-                val digest = MessageDigest.getInstance("SHA-256")
-                input.use { stream ->
-                    tmp.outputStream().use { out ->
-                        val buf = ByteArray(256 * 1024)
-                        var bytes = 0L
-                        var lastEmit = 0L
-                        while (true) {
-                            val n = stream.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            bytes += n
-                            if (bytes - lastEmit > 8 * 1024 * 1024) {
-                                lastEmit = bytes
-                                emit(DownloadState.Progress(bytes, total))
+                return@flow
+            }
+            lastFailure = failure
+            if (attempt >= MAX_AUTO_RETRIES) break
+            emit(DownloadState.Retrying(tmp.length(), entry.sizeBytes, attempt, failure))
+            delay(RETRY_BACKOFF_MS * attempt)
+        }
+        emit(
+            DownloadState.Error(
+                "$lastFailure — kept ${tmp.length() / (1024 * 1024)} MB; " +
+                    "press Download again to RESUME from where it stopped",
+            ),
+        )
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * ONE network attempt, resumable. Returns null on success (the `.part`
+     * file holds the complete, hash-verified artifact); otherwise a failure
+     * reason, with the partial file deliberately KEPT for the next attempt.
+     * Suspend because [onProgress] emits into the flow.
+     */
+    private suspend fun attemptOnce(
+        entry: ModelCatalogEntry,
+        tmp: File,
+        onProgress: suspend (Long, Long) -> Unit,
+    ): String? {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val decision = DownloadResume.plan(
+            if (tmp.exists()) tmp.length() else 0L,
+            entry.sizeBytes,
+        )
+        var offset = when (decision) {
+            is DownloadResume.Fresh -> {
+                runCatching { tmp.delete() }
+                0L
+            }
+            is DownloadResume.Resume -> decision.offset
+            DownloadResume.VerifyOnly -> entry.sizeBytes
+        }
+        var resumed = decision is DownloadResume.Resume
+
+        if (decision == DownloadResume.VerifyOnly) {
+            // The transfer finished earlier but the rename never happened —
+            // verify what is on disk without touching the network.
+            seedDigestFromDisk(tmp, digest)
+        } else {
+            try {
+                val request = Request.Builder()
+                    .url(entry.url)
+                    .header("Accept-Encoding", "identity")
+                    .apply { if (resumed) header("Range", "bytes=$offset-") }
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    when {
+                        resumed && response.code == 206 -> Unit // resume confirmed
+                        resumed && response.code == 200 -> {
+                            // Server ignored the Range header — restart cleanly.
+                            resumed = false
+                            offset = 0L
+                            runCatching { tmp.delete() }
+                        }
+                        resumed && response.code == 416 -> {
+                            // Range beyond EOF while the file is short: the
+                            // partial is unusable, drop it and report.
+                            runCatching { tmp.delete() }
+                            return "HTTP 416 — partial file unusable"
+                        }
+                        !response.isSuccessful -> return "HTTP ${response.code} — ${entry.url}"
+                    }
+                    val body = response.body ?: return "empty body"
+                    if (resumed) {
+                        // Seed the digest with the bytes already on disk so the
+                        // final SHA-256 covers the WHOLE file, not just the tail.
+                        seedDigestFromDisk(tmp, digest)
+                    }
+                    val total = when {
+                        resumed -> offset +
+                            (if (body.contentLength() > 0) body.contentLength() else entry.sizeBytes - offset)
+                        body.contentLength() > 0 -> body.contentLength()
+                        else -> entry.sizeBytes
+                    }
+                    body.byteStream().use { stream ->
+                        tmp.outputStream(append = resumed).use { out ->
+                            val buf = ByteArray(BUFFER_BYTES)
+                            var bytes = offset
+                            var lastEmit = bytes
+                            while (true) {
+                                val n = stream.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                bytes += n
+                                if (bytes - lastEmit > PROGRESS_EMIT_BYTES) {
+                                    lastEmit = bytes
+                                    onProgress(bytes, total)
+                                }
                             }
                         }
                     }
                 }
-                val actual = DownloadIntegrity.hexOf(digest.digest())
-                if (!DownloadIntegrity.matches(entry.sha256, actual)) {
-                    runCatching { tmp.delete() }
-                    emit(
-                        DownloadState.Error(
-                            "SHA-256 mismatch for ${entry.fileName}: " +
-                                "expected ${entry.sha256}, got $actual"
-                        )
-                    )
-                    return@flow
-                }
+            } catch (io: java.io.IOException) {
+                // Network cut / timeout mid-stream: keep the partial file and
+                // let the caller decide to resume.
+                return io.message ?: io.javaClass.simpleName
             }
-            if (tmp.renameTo(target)) {
-                emit(DownloadState.Done(target))
-            } else {
-                emit(DownloadState.Error("could not finalize ${target.name}"))
-            }
-        } catch (t: Throwable) {
-            runCatching { tmp.delete() }
-            emit(DownloadState.Error(t.message ?: t.javaClass.simpleName))
         }
-    }.flowOn(Dispatchers.IO)
+
+        val actual = DownloadIntegrity.hexOf(digest.digest())
+        if (!DownloadIntegrity.matches(entry.sha256, actual)) {
+            // What is on disk is NOT the pinned artifact — unusable, restart.
+            runCatching { tmp.delete() }
+            return "SHA-256 mismatch for ${entry.fileName}: " +
+                "expected ${entry.sha256}, got $actual"
+        }
+        return null
+    }
+
+    /** Feeds the existing `.part` bytes into [digest], streamed, 256 KB at a time. */
+    private fun seedDigestFromDisk(part: File, digest: MessageDigest) {
+        part.inputStream().use { seed ->
+            val seedBuf = ByteArray(BUFFER_BYTES)
+            while (true) {
+                val n = seed.read(seedBuf)
+                if (n < 0) break
+                digest.update(seedBuf, 0, n)
+            }
+        }
+    }
 
     fun delete(file: File): Boolean = runCatching { file.delete() }.getOrDefault(false)
+
+    private companion object {
+        const val BUFFER_BYTES = 256 * 1024
+
+        /** Progress events are throttled to one per 8 MB so Compose stays smooth. */
+        const val PROGRESS_EMIT_BYTES = 8L * 1024 * 1024
+
+        /** Automatic resume attempts before the error is surfaced to the user. */
+        const val MAX_AUTO_RETRIES = 4
+
+        /** Linear backoff between auto-resume attempts (5s, 10s, 15s). */
+        const val RETRY_BACKOFF_MS = 5_000L
+    }
 }
