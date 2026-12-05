@@ -118,8 +118,25 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
+                        // 2026-12-05 resumable download: the connection cut —
+                        // the partial file is kept and the transfer continues
+                        // from the exact byte where it stopped.
+                        is DownloadState.Retrying -> {
+                            LinearProgressIndicator(
+                                progress = { state.fraction },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "connection lost — resuming from " +
+                                    "${formatGb(state.bytes)} / ${formatGb(state.total)} " +
+                                    "(attempt ${state.attempt + 1})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
                         is DownloadState.Error -> Text(
-                            "download failed: ${state.message}",
+                            "download failed: ${state.message} " +
+                                "(the partial file is kept — pressing Download resumes, it does not restart)",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall,
                         )

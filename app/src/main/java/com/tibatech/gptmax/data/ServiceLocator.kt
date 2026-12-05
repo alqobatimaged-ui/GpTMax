@@ -8,6 +8,7 @@ import com.tibatech.gptmax.core.agent.WriteJournal
 import com.tibatech.gptmax.core.agent.ToolRegistry
 import com.tibatech.gptmax.core.context.ContextBuilder
 import com.tibatech.gptmax.core.guardrails.ApprovalGate
+import com.tibatech.gptmax.core.memory.ProjectMemory
 import com.tibatech.gptmax.core.router.CloudBridge
 import com.tibatech.gptmax.core.router.InferenceRouter
 import com.tibatech.gptmax.core.router.LocalEngine
@@ -53,6 +54,10 @@ object ServiceLocator {
     lateinit var resumeStore: RunResumeStore
         private set
 
+    /** Phase 8: durable per-project memory the agent recalls before planning. */
+    lateinit var projectMemory: ProjectMemory
+        private set
+
     fun init(context: Context) {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         settings = SettingsStore(context.applicationContext)
@@ -76,6 +81,9 @@ object ServiceLocator {
         performance = PerformanceMonitor()
         // Phase 3: the resume snapshot lives in the app-private files dir.
         resumeStore = RunResumeStore(File(context.applicationContext.filesDir, "agent-resume"))
+        // Phase 8 (developer memory): per-workspace facts survive process
+        // death and are recalled before every plan.
+        projectMemory = ProjectMemory(File(context.applicationContext.filesDir, "agent-memory"))
         agentCore = AgentCore(
             router = router,
             tools = ToolRegistry(
@@ -93,6 +101,7 @@ object ServiceLocator {
             context = ContextBuilder(workspace),
             approval = approvalGate,
             resumeStore = resumeStore,
+            memory = projectMemory,
         )
     }
 }
