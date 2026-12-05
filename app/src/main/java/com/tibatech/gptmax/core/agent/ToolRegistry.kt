@@ -91,7 +91,8 @@ class ToolRegistry(
         Tool(
             "run_command",
             true,
-            "run an allowlisted, read-only command inside an isolated sandbox",
+            "run an allowlisted, read-only command against a read-only " +
+                "workspace snapshot (relative paths) inside an isolated sandbox",
         ),
         Tool("finish", false, "end the task with a summary"),
     )
@@ -110,6 +111,12 @@ class ToolRegistry(
     )
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Phase 9: the read-only workspace snapshot builder feeding every
+     * allowlisted `run_command` execution (staged into the scratch cwd).
+     */
+    private val mirror = WorkspaceMirror(workspace)
 
     /** Review #6: every execution is timed and recorded for performance stats. */
     suspend fun execute(step: AgentStep): ToolResult {
@@ -189,14 +196,15 @@ class ToolRegistry(
     // ------------------------------------------------------------ run_command
 
     /**
-     * Phase 4: command execution is ENABLED behind the full stack —
+     * Phase 9: command execution is ENABLED behind the full stack —
      * ApprovalGate (the tool is isWrite, so the user always confirms),
-     * CommandIsolation.validate (allowlist + path-argument isolation +
-     * injection guard) and [CommandSandbox] (per-run scratch dir, bare
-     * env, capped drain, timeout kill). [commandsEnabled] remains as a
-     * kill switch: false restores the phase-1 refusal verbatim.
+     * CommandIsolation.validate (allowlist + write-flag guards +
+     * traversal-proof relative-path rules + injection guard) and
+     * [CommandSandbox] (per-run scratch dir, bare env, capped drain,
+     * timeout kill). [commandsEnabled] remains as a kill switch: false
+     * restores the phase-1 refusal verbatim.
      */
-    private fun runCommand(raw: String): ToolResult {
+    private suspend fun runCommand(raw: String): ToolResult {
         if (!commandsEnabled) {
             return ToolResult(
                 false,
@@ -215,33 +223,64 @@ class ToolRegistry(
      * supplies the app-private scratch root and maps the result envelope.
      * The sandbox creates a UNIQUE scratch directory per execution and
      * deletes it in a finally — state never leaks between commands.
+     *
+     * Phase 9: before the process spawns, a READ-ONLY workspace snapshot
+     * ([WorkspaceMirror]) is staged and copied into the scratch cwd via the
+     * sandbox `prepare` hook, so allowlisted commands address real project
+     * files through traversal-proof RELATIVE paths. Staging happens outside
+     * the child timeout; a failed snapshot never fails the command — it is
+     * reported honestly in the output prefix instead.
      */
-    private fun runSandboxed(argv: List<String>): ToolResult {
+    private suspend fun runSandboxed(argv: List<String>): ToolResult {
         val context = commandContext
             ?: return ToolResult(false, "command sandbox unavailable")
         return runCatching {
             val root = File(context.cacheDir, "cmd-sandbox").apply { mkdirs() }
-            val r = CommandSandbox.execute(
-                argv = argv,
-                sandboxRoot = root,
-                timeoutMs = CMD_TIMEOUT_MS,
-                maxOutputBytes = MAX_OUTPUT_BYTES,
-                maxOutputChars = MAX_OUTPUT_CHARS,
-            )
-            when {
-                r.timedOut -> ToolResult(
-                    false,
-                    "command timed out after ${CMD_TIMEOUT_MS / 1000}s" +
-                        (if (r.output.isNotBlank()) "; partial output: ${r.output}" else ""),
+            // Hygiene: drop staging dirs orphaned by a crash older than 15 min.
+            runCatching {
+                File(context.cacheDir, "cmd-stage").apply { mkdirs() }.listFiles()
+                    ?.filter { it.lastModified() < System.currentTimeMillis() - 15 * 60_000L }
+                    ?.forEach { it.deleteRecursively() }
+            }
+            val staging = File(context.cacheDir, "cmd-stage/stage-${System.nanoTime()}")
+            var mirrorNote: String? = null
+            runCatching {
+                val m = mirror.snapshot(staging)
+                mirrorNote = m.note
+            }.onFailure {
+                staging.deleteRecursively()
+                mirrorNote = "workspace snapshot unavailable (${it.message ?: "error"})"
+            }
+            val note = mirrorNote
+            try {
+                val r = CommandSandbox.execute(
+                    argv = argv,
+                    sandboxRoot = root,
+                    timeoutMs = CMD_TIMEOUT_MS,
+                    maxOutputBytes = MAX_OUTPUT_BYTES,
+                    maxOutputChars = MAX_OUTPUT_CHARS,
+                    prepare = { scratch ->
+                        if (staging.exists()) staging.copyRecursively(scratch, overwrite = true)
+                    },
                 )
-                r.drainError != null -> ToolResult(
-                    false,
-                    "command failed: output drain error (${r.drainError})",
+                val base = when {
+                    r.timedOut -> "command timed out after ${CMD_TIMEOUT_MS / 1000}s" +
+                        (if (r.output.isNotBlank()) "; partial output: ${r.output}" else "")
+                    r.drainError != null -> "command failed: output drain error (${r.drainError})"
+                    else -> r.output.ifBlank { "(no output)" }
+                }
+                // Honest context: tell the model about a truncated/unavailable
+                // snapshot so it can narrow the search instead of concluding
+                // that a file does not exist.
+                val informative = note != null && (
+                    note.contains("TRUNCATED") || note.contains("unavailable")
+                    )
+                ToolResult(
+                    ok = !r.timedOut && r.drainError == null && r.exitCode == 0,
+                    output = if (informative) "$note\n$base" else base,
                 )
-                else -> ToolResult(
-                    ok = r.exitCode == 0,
-                    output = r.output.ifBlank { "(no output)" },
-                )
+            } finally {
+                staging.deleteRecursively()
             }
         }.getOrElse { ToolResult(false, "command failed: ${it.message}") }
     }

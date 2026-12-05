@@ -217,6 +217,16 @@ class AgentCore(
                         step.status = AgentStep.Status.REJECTED
                         step.result = "rejected by user"
                         rejectedCount++
+                        // Phase 9: a rejection is a PREFERENCE fact — the next
+                        // plan must not silently re-propose the same write.
+                        runCatching {
+                            memory?.remember(
+                                task.workspaceUri,
+                                ProjectMemory.KIND_PREFERENCE,
+                                "user rejected ${step.tool} to ${argValue(step, "path")} — " +
+                                    "re-propose only with an explicit justification",
+                            )
+                        }
                         emit(AgentEvent.StepFinished(step))
                         persistSnapshot(bounded, task, "ACTING", runStart)
                         continue
@@ -229,7 +239,19 @@ class AgentCore(
                 result.diff?.let { stepDiffs[step.index] = it }
                 step.result = InferenceSafety.sanitize(result.output, 500)
                 step.status = if (result.ok) AgentStep.Status.DONE else AgentStep.Status.FAILED
-                if (!result.ok) failedCount++
+                if (!result.ok) {
+                    failedCount++
+                    // Phase 9: a failure is an ERROR fact (highest eviction
+                    // resistance) — the next plan sees WHY this path/tool
+                    // failed and avoids walking into the same dead end.
+                    runCatching {
+                        memory?.remember(
+                            task.workspaceUri,
+                            ProjectMemory.KIND_ERROR,
+                            "${step.tool} ${argValue(step, "path")} failed: ${result.output.take(180)}",
+                        )
+                    }
+                }
                 executed += step
                 emit(AgentEvent.StepFinished(step))
                 persistSnapshot(bounded, task, "ACTING", runStart)
@@ -356,7 +378,7 @@ class AgentCore(
                 resumeStore?.clear()
             } else {
                 persistSnapshot(bounded, task, "ACTING", runStart)
-                emit(AgentEvent.Log("run kept resumable (status: ${status.name.lowercase()})"))
+                emit(AgentEvent.Log("run kept resumable (status: ${status.name.lowercase()}"))
             }
         } catch (t: Throwable) {
             // Phase 8: a crash is also a fact — the next run should not walk
@@ -364,7 +386,7 @@ class AgentCore(
             runCatching {
                 memory?.remember(
                     task.workspaceUri,
-                    MEMORY_KIND_RUN,
+                    ProjectMemory.KIND_RUN,
                     "failed: ${(t.message ?: t.javaClass.simpleName).take(200)}",
                 )
             }
@@ -381,7 +403,10 @@ class AgentCore(
         // Phase 8 (developer memory): durable facts from previous runs are
         // injected into BOTH prompt halves so a weak model plans from
         // evidence instead of guessing the project layout again.
-        val memoryLines = memory?.recall(task.workspaceUri).orEmpty()
+        // Phase 9: recall is GOAL-AWARE — facts whose tokens overlap the
+        // user's goal (e.g. an error mentioning the file being asked about)
+        // outrank generic recent notes.
+        val memoryLines = memory?.recall(task.workspaceUri, goal = task.goal).orEmpty()
         if (memoryLines.isNotEmpty()) {
             emit(
                 AgentEvent.Log(
@@ -445,13 +470,18 @@ class AgentCore(
         val mem = memory ?: return
         val key = task.workspaceUri
         runCatching {
-            mem.remember(key, MEMORY_KIND_RUN, "${status.name.lowercase()}: ${summary.take(200)}")
+            mem.remember(key, ProjectMemory.KIND_RUN, "${status.name.lowercase()}: ${summary.take(200)}")
+            // Phase 9: a DONE summary is a DECISION — the approach that
+            // actually worked, worth more than its raw run note.
+            if (status == CompletionStatus.DONE && summary.isNotBlank()) {
+                mem.remember(key, ProjectMemory.KIND_DECISION, "approach that worked: ${summary.take(220)}")
+            }
             executed
                 .filter { it.status == AgentStep.Status.DONE }
                 .mapNotNull { pathArg(it) }
                 .distinct()
                 .take(MEMORY_FILES_PER_RUN)
-                .forEach { mem.remember(key, MEMORY_KIND_FILE, "previous run edited/read: $it") }
+                .forEach { mem.remember(key, ProjectMemory.KIND_FILE, "previous run edited/read: $it") }
         }
     }
 
@@ -546,13 +576,6 @@ class AgentCore(
     private companion object {
         const val MAX_STEPS = 24
 
-        /** Phase 8: memory kinds used by [recordMemory] and the crash path. */
-        const val MEMORY_KIND_RUN = "run"
-        const val MEMORY_KIND_FILE = "file"
-
-        /** Phase 8: at most this many touched files are remembered per run. */
-        const val MEMORY_FILES_PER_RUN = 6
-
         /** Per-observation cap before budgeting (review #5). */
         const val OBSERVATION_CHARS = 200
 
@@ -561,5 +584,8 @@ class AgentCore(
 
         /** Phase 5: hard budget for the unified-diff evidence fed to the reviewer. */
         const val DIFF_EVIDENCE_CHARS = 4_000
+
+        /** Phase 8/9: memory kinds used by the run loop and [recordMemory]. */
+        const val MEMORY_FILES_PER_RUN = 6
     }
 }

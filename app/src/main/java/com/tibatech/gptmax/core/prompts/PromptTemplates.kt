@@ -19,6 +19,11 @@ import com.tibatech.gptmax.core.router.ChatMessage
  */
 object PromptTemplates {
 
+    /**
+     * Phase 9: the run_command hint documents the read-only workspace
+     * snapshot (relative paths) and the 50+ allowlisted binaries, so the
+     * model USES the terminal instead of guessing that files are invisible.
+     */
     const val TOOLS_HINT = """Available tools:
 - list_dir(path)          -> file listing
 - read_file(path)         -> file content
@@ -27,7 +32,18 @@ object PromptTemplates {
   lines must match the current content exactly (requires user approval)
 - delete_file(path)       -> delete a file (requires user approval)
 - grep(pattern)           -> search the workspace
-- run_command(command)    -> run an allowlisted, read-only command in a sandbox (requires user approval)
+- run_command(command)    -> run ONE allowlisted read-only command against a
+  read-only SNAPSHOT of the workspace (requires user approval). Use relative
+  paths from the workspace root, e.g. "grep -rn TODO app/src",
+  "find . -name '*.kt'", "wc -l src/Main.kt", "sed -n '1,30p' README.md",
+  "ls -R .", "diff old.txt new.txt", "sha256sum build.gradle".
+  Allowed binaries: ls pwd find stat du df file which whoami id groups
+  hostname uname nproc uptime free env ps date cat head tail nl tac rev
+  fold fmt expand paste strings od xxd base64 iconv wc grep diff cmp comm
+  cksum md5sum sha1sum sha256sum sha512sum sort uniq cut tr sed seq expr
+  basename dirname realpath readlink echo printf.
+  NEVER: shell/pipes/'..'/absolute paths, or write flags (sed -i, sort -o,
+  find -exec/-delete). Output is capped and reported if truncated.
 - finish(summary)         -> end the task"""
 
     fun chatSystem(): String =
@@ -51,6 +67,9 @@ object PromptTemplates {
             appendLine("- Read steps (list_dir/read_file/grep) run automatically;")
             appendLine("  write steps (write_file/patch_file/delete_file/run_command)")
             appendLine("  require user approval.")
+            appendLine("- Phase 9: run_command sees a READ-ONLY snapshot of the whole")
+            appendLine("  workspace; prefer one precise command (grep -rn / find / wc -l)")
+            appendLine("  over many read_file steps to verify facts before writing.")
             appendLine("- End with a finish step summarizing the change.")
             if (memoryLines.isNotBlank()) {
                 appendLine()
