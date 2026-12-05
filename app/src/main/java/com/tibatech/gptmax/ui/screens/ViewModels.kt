@@ -359,7 +359,10 @@ class AgentViewModel : ViewModel() {
     }
 
     private fun appendLog(message: String) {
-        logs.value = (logs.value + message).takeLast(30)
+        // Phase 8: the terminal console renders up to CONSOLE_LINES (40)
+        // lines, and the identity card / plan text span several — keep a
+        // deeper buffer than the old 30-line list.
+        logs.value = (logs.value + message).takeLast(60)
     }
 }
 
@@ -395,7 +398,11 @@ class ModelsViewModel : ViewModel() {
     }
 
     fun download(entry: ModelCatalogEntry) {
-        if (downloads.value[entry.id] is DownloadState.Progress) return
+        // Resumable download (2026-12-05): Progress AND Retrying are both
+        // "transfer in flight" — a second tap must not spawn a competing
+        // flow that would fight over the same .part file.
+        val current = downloads.value[entry.id]
+        if (current is DownloadState.Progress || current is DownloadState.Retrying) return
         viewModelScope.launch {
             models.download(entry).collect { state ->
                 downloads.value = downloads.value + (entry.id to state)
