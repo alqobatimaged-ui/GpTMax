@@ -2,6 +2,7 @@ package com.tibatech.gptmax.data.repo
 
 import android.content.Context
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -186,10 +187,10 @@ object DownloadResume {
     }
 
     fun plan(partBytes: Long, totalBytes: Long): Decision = when {
-        partBytes <= 0 || totalBytes <= 0 -> Fresh("no usable partial file")
-        partBytes > totalBytes -> Fresh("partial file larger than the artifact — restart clean")
-        partBytes == totalBytes -> VerifyOnly
-        else -> Resume(partBytes)
+        partBytes <= 0 || totalBytes <= 0 -> Decision.Fresh("no usable partial file")
+        partBytes > totalBytes -> Decision.Fresh("partial file larger than the artifact — restart clean")
+        partBytes == totalBytes -> Decision.VerifyOnly
+        else -> Decision.Resume(partBytes)
     }
 }
 
@@ -288,16 +289,16 @@ class ModelRepository(private val context: Context) {
             entry.sizeBytes,
         )
         var offset = when (decision) {
-            is DownloadResume.Fresh -> {
+            is DownloadResume.Decision.Fresh -> {
                 runCatching { tmp.delete() }
                 0L
             }
-            is DownloadResume.Resume -> decision.offset
-            DownloadResume.VerifyOnly -> entry.sizeBytes
+            is DownloadResume.Decision.Resume -> decision.offset
+            DownloadResume.Decision.VerifyOnly -> entry.sizeBytes
         }
-        var resumed = decision is DownloadResume.Resume
+        var resumed = decision is DownloadResume.Decision.Resume
 
-        if (decision == DownloadResume.VerifyOnly) {
+        if (decision == DownloadResume.Decision.VerifyOnly) {
             // The transfer finished earlier but the rename never happened —
             // verify what is on disk without touching the network.
             seedDigestFromDisk(tmp, digest)
@@ -338,7 +339,9 @@ class ModelRepository(private val context: Context) {
                         else -> entry.sizeBytes
                     }
                     body.byteStream().use { stream ->
-                        tmp.outputStream(append = resumed).use { out ->
+                        // java.io.FileOutputStream(file, append) — the append
+                        // flag keeps the resumed bytes already on disk.
+                        FileOutputStream(tmp, resumed).use { out ->
                             val buf = ByteArray(BUFFER_BYTES)
                             var bytes = offset
                             var lastEmit = bytes
