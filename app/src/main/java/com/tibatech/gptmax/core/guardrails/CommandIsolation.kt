@@ -15,27 +15,71 @@ import java.io.InputStream
  *
  * Phase 1 (data-safety lockdown, external review):
  * - Path-argument isolation: the sandbox pins cwd to an empty scratch
- *   directory, but nothing before now stopped `cat ../../data/x` or
- *   `grep pattern /data/local/tmp` from REACHING outside it. Any argument
- *   containing a path separator ('/' or '\\') is now denied outright, so
- *   every file the command touches must be a bare name inside the sandbox.
+ *   directory, but nothing before now stopped `cat ../../data/x` from
+ *   REACHING outside it.
  * - Bounded output: [readBounded] is the only sanctioned way to consume a
  *   process stream — never readBytes() the raw stream, which blocks forever
- *   (or exhausts memory) when a process never closes stdout, and applies
- *   the timeout only after the unbounded read already finished.
+ *   (or exhausts memory) when a process never closes stdout.
+ *
+ * Phase 9 (2026-12-05 field report: "expand the terminal commands —
+ * professional"). Three changes, each strictly contained:
+ *
+ * 1. ALLOWLIST 23 -> 50+ read-only binaries: the inspection half of toybox
+ *    (find/sed -n/nl/tac/rev/xxd/od/strings/iconv/ps/uname/nproc/free/…).
+ *    Binaries that can spawn processes (awk `system()`, xargs), mutate
+ *    state (tee/touch/patch/dd) or touch the network stay absent — see the
+ *    FLAG_GUARDS table for the per-binary flags that WOULD write and are
+ *    denied (sed -i, sort -o, find -exec/-delete, iconv --output).
+ * 2. RELATIVE-PATH ARGUMENTS. Phase 1 denied every '/' so commands could
+ *    only see bare names in an EMPTY scratch dir — `grep TODO App.kt` could
+ *    never find anything. The scratch dir now holds a READ-ONLY SNAPSHOT of
+ *    the workspace (core/agent/WorkspaceMirror), so '/' arguments are the
+ *    point: they are allowed, under a traversal-proof rule — the binary
+ *    itself stays a bare name, absolute paths ('/…'), home expansions
+ *    ('~/…'), backslashes, '..' SEGMENTS and '--flag=/path' forms are all
+ *    denied, and the mirror contains only SensitivePaths-filtered plain
+ *    files (never symlinks) written by the app itself.
+ * 3. Shell-substitution denial and the injection guard are unchanged: no
+ *    shell, FORBIDDEN_CHARS on the raw string, $( / <( denied.
  */
 object CommandIsolation {
 
     /**
      * Read-only inspection binaries available via toybox on Android.
-     * Anything that can spawn processes (awk `system()`, find `-exec`),
-     * mutate state (mkdir, sed -i) or touch the network is deliberately
-     * absent.
+     * Grouped by purpose; everything that can spawn, write or phone home
+     * is deliberately absent.
      */
     val ALLOWED_BINARIES = setOf(
-        "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr",
-        "diff", "stat", "du", "df", "echo", "date", "pwd", "which", "whoami",
-        "md5sum", "sha256sum", "base64", "file",
+        // — workspace listing & navigation —
+        "ls", "pwd", "find", "stat", "du", "df", "file", "which",
+        // — identity / device diagnostics (bare env: PATH+HOME only) —
+        "whoami", "id", "groups", "hostname", "uname", "nproc", "uptime",
+        "free", "env", "printenv", "ps", "date",
+        // — reading text —
+        "cat", "head", "tail", "nl", "tac", "rev", "fold", "fmt", "expand",
+        "paste", "strings", "od", "xxd", "base64", "iconv", "wc",
+        // — searching & comparing —
+        "grep", "diff", "cmp", "comm", "cksum",
+        "md5sum", "sha1sum", "sha256sum", "sha512sum",
+        // — stdout-only transforms —
+        "sort", "uniq", "cut", "tr", "sed", "seq", "expr",
+        "basename", "dirname", "realpath", "readlink",
+        "echo", "printf",
+    )
+
+    /**
+     * Phase 9: per-binary WRITE-CAPABLE flags, denied by prefix match
+     * (prefix coverage: `-exec` catches `-execdir`; `-ok` catches `-okdir`;
+     * `-fprint` catches `-fprint0` and `-fprintf`). Everything in this
+     * table would create/modify a file or run a child process — the whole
+     * tool is read-only, so they never pass, even though the BINARY is
+     * allowlisted.
+     */
+    private val FLAG_GUARDS: Map<String, Set<String>> = mapOf(
+        "sed" to setOf("-i", "--in-place", "-c"),
+        "sort" to setOf("-o", "--output"),
+        "iconv" to setOf("--output", "-o"),
+        "find" to setOf("-exec", "-ok", "-delete", "-fprint"),
     )
 
     sealed class Verdict {
@@ -70,32 +114,57 @@ object CommandIsolation {
         val argv = raw.trim().split(WHITESPACE).filter { it.isNotBlank() }
         if (argv.isEmpty()) return Verdict.Denied("empty command")
         if (argv.size > MAX_TOKENS) return Verdict.Denied("too many arguments (${argv.size})")
-        if (argv[0].contains('/')) {
-            return Verdict.Denied("binary must be a bare name, got: ${argv[0]}")
+        val binary = argv[0]
+        if (binary.contains('/') || binary.contains('\\')) {
+            return Verdict.Denied("binary must be a bare name, got: $binary")
         }
-        if (argv[0].contains('\\')) {
-            return Verdict.Denied("binary must be a bare name, got: ${argv[0]}")
+        if (binary.lowercase() !in ALLOWED_BINARIES) {
+            return Verdict.Denied("binary not allowlisted: $binary")
         }
-        if (argv[0].lowercase() !in ALLOWED_BINARIES) {
-            return Verdict.Denied("binary not allowlisted: ${argv[0]}")
+
+        // Phase 9: write-capable flags of allowlisted binaries are denied
+        // by prefix (the tool contract is strictly read-only).
+        FLAG_GUARDS[binary.lowercase()]?.let { guards ->
+            for (token in argv.drop(1)) {
+                val guard = guards.firstOrNull { token == it || token.startsWith(it) }
+                if (guard != null) {
+                    return Verdict.Denied(
+                        "flag '$token' can write or spawn ('$binary' stays read-only)",
+                    )
+                }
+            }
         }
+
         for (token in argv) {
             if (token.length > MAX_TOKEN_LENGTH) return Verdict.Denied("argument too long")
             if (FORBIDDEN_CHARS.any { it in token }) {
                 return Verdict.Denied("forbidden character in argument")
             }
-        }
-        // Phase 1 path isolation: argv is executed directly (no shell) with
-        // cwd pinned to the scratch dir, so a path separator is the only way
-        // to reach anything outside it. Deny it in EVERY argument — that
-        // kills absolute paths, '../' traversal, --flag=/x values and
-        // windows drive letters in one rule.
-        for (token in argv.drop(1)) {
-            if (token.contains('/')) {
-                return Verdict.Denied("path arguments must stay inside the sandbox (no '/')")
+            // NOTE: backslashes in ARGUMENTS are inert by construction —
+            // argv is executed directly with no shell, so '\\' is a literal
+            // filename character with no escape or separator semantics
+            // (printf '%s\n' escapes therefore stay usable). Only the
+            // binary name keeps its backslash denial.
+            // Phase 9 traversal-proof path rule. Relative paths are the
+            // POINT (commands address the read-only workspace snapshot):
+            //   - absolute paths and home expansions cannot exist in the
+            //     snapshot and would only reach app-private storage;
+            //   - a '..' SEGMENT would escape the scratch cwd upwards —
+            //     denied in every token (a rare sed script containing a
+            //     literal '..' segment is the accepted false positive);
+            //   - long flags carrying paths ('--output=/etc/x') die here
+            //     even when the binary itself has no dedicated guard.
+            if (token.startsWith('/')) {
+                return Verdict.Denied("absolute paths are not allowed — use a path relative to the workspace snapshot")
             }
-            if (token.contains('\\')) {
-                return Verdict.Denied("path arguments must stay inside the sandbox (no '\\')")
+            if (token.startsWith('~')) {
+                return Verdict.Denied("'~' paths are not allowed — use a path relative to the workspace snapshot")
+            }
+            if (token.startsWith("--") && token.contains('/')) {
+                return Verdict.Denied("flags cannot carry paths ('$token') — pass the path as an argument")
+            }
+            if (token.split('/').any { it == ".." }) {
+                return Verdict.Denied("parent traversal ('..') is not allowed — paths are relative to the workspace snapshot")
             }
         }
         return Verdict.Allowed(argv)

@@ -75,6 +75,12 @@ object CommandSandbox {
      * @param maxOutputChars second cap applied after UTF-8 decoding
      * @param env environment map exposed to the child (cleared first;
      *        HOME is always overwritten with the scratch path)
+     * @param prepare Phase 9: optional seeding callback invoked ONCE after
+     *        the fresh scratch dir exists and before the process spawns —
+     *        this is how [com.tibatech.gptmax.core.agent.WorkspaceMirror]
+     *        drops the read-only workspace snapshot into the cwd. A failed
+     *        seed never aborts the run: the command simply executes against
+     *        an empty scratch (the pre-phase-1 behavior).
      */
     fun execute(
         argv: List<String>,
@@ -83,6 +89,7 @@ object CommandSandbox {
         maxOutputBytes: Int = DEFAULT_MAX_OUTPUT_BYTES,
         maxOutputChars: Int = DEFAULT_MAX_OUTPUT_CHARS,
         env: Map<String, String> = BASE_ENV,
+        prepare: ((File) -> Unit)? = null,
     ): SandboxResult {
         require(argv.isNotEmpty()) { "argv must not be empty" }
         require(timeoutMs > 0) { "timeoutMs must be positive" }
@@ -96,6 +103,7 @@ object CommandSandbox {
         )
         try {
             scratch.mkdirs()
+            if (prepare != null) runCatching { prepare(scratch) }
 
             val builder = ProcessBuilder(argv)
                 .directory(scratch)
