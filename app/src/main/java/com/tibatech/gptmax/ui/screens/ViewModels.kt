@@ -13,6 +13,7 @@ import com.tibatech.gptmax.core.agent.SessionPinner
 import com.tibatech.gptmax.core.agent.toAgentSteps
 import com.tibatech.gptmax.core.agent.toPhase
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
+import com.tibatech.gptmax.core.prompts.IdentityCard
 import com.tibatech.gptmax.core.prompts.PromptTemplates
 import com.tibatech.gptmax.core.router.ChatMessage
 import com.tibatech.gptmax.core.router.LlmRequest
@@ -80,6 +81,19 @@ class ChatViewModel : ViewModel() {
         val sid = pinner.bind(workspace.root.value?.uri?.toString())
         if (sid != _sessionId.value) _sessionId.value = sid
         streamJob = viewModelScope.launch {
+            // Device report 2026-12-04: identity questions ("من انت") used to
+            // reach the model pipeline — the tiny coder engine answered EMPTY
+            // and the empty bubble was persisted. The LOCAL identity card
+            // answers first: no engine call, no cloud fallback, no bubble
+            // that is ever blank.
+            val identity = IdentityCard.answer(trimmed)
+            if (identity != null) {
+                db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
+                db.messageDao().insert(
+                    MessageEntity(sessionId = sid, role = "assistant", content = identity, source = "identity"),
+                )
+                return@launch
+            }
             _streaming.value = true
             _streamText.value = ""
             // Phase 6 (external review): the history is read from the DB for
@@ -112,8 +126,11 @@ class ChatViewModel : ViewModel() {
             }.onFailure { _streamText.value += "\n${InferenceSafety.failure("stream error: ${it.message}")}" }
 
             // Phase 2: control characters and overlong answers never enter
-            // the persisted history.
+            // the persisted history. Device report 2026-12-04: an engine that
+            // answers EMPTY must never persist an empty bubble — the
+            // actionable fallback below is substituted instead.
             val answer = InferenceSafety.sanitize(_streamText.value)
+                .ifBlank { IdentityCard.emptyEngineFallback(trimmed) }
             db.messageDao().insert(
                 MessageEntity(
                     sessionId = sid,
@@ -244,6 +261,24 @@ class AgentViewModel : ViewModel() {
     fun start(goal: String) {
         val trimmed = goal.trim()
         if (trimmed.isEmpty() || core.running.value) return
+        // Device report 2026-12-04: "من انت" typed into the agent screen went
+        // into PLANNING, and because planning is cloud-first the question was
+        // forwarded to the configured BYOK provider (GitHub Models →
+        // openai/gpt-4o-mini) — the user saw it as "the message goes to ask
+        // gpt". The LOCAL identity card intercepts identity/small-talk
+        // utterances BEFORE AgentCore.run: no planning phase, therefore the
+        // utterance can never reach a cloud brain, and the answer is shown in
+        // the log immediately.
+        val identity = IdentityCard.answer(trimmed)
+        if (identity != null) {
+            steps.value = emptyList()
+            logs.value = emptyList()
+            perf.value = emptyList()
+            appendLog("[local identity card — answered offline, no model call]")
+            appendLog(identity)
+            phase.value = AgentPhase.IDLE
+            return
+        }
         pinnedWorkspaceUri = workspace.root.value?.uri?.toString()
         steps.value = emptyList()
         logs.value = emptyList()

@@ -140,6 +140,9 @@ private fun MessageBubble(role: String, content: String, source: String = "", st
                 text = when {
                     source == Source.LOCAL.name -> "local engine"
                     source == Source.CLOUD.name -> "cloud (BYOK)"
+                    // Device report fix: the offline identity card answers
+                    // "من انت" locally — give the bubble an honest label.
+                    source == "identity" -> "local identity card · بطاقة الهوية"
                     streaming -> "streaming…"
                     else -> ""
                 },
