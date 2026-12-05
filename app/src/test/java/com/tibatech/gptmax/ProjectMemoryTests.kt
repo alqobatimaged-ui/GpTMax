@@ -66,8 +66,10 @@ class ProjectMemoryTests {
         assertEquals(ProjectMemory.MAX_FACTS, mem.count("ws://a"))
         val lines = mem.recall("ws://a", limit = ProjectMemory.MAX_FACTS)
         // The very first fact was evicted; the newest one is present.
-        assertTrue(!lines.any { it.contains("fact 1") })
-        assertTrue(lines.last().contains("fact ${ProjectMemory.MAX_FACTS + 10}"))
+        // EXACT whole-line matches: a substring check ("fact 1") would also
+        // match "fact 10"…"fact 19" and give a false failure.
+        assertTrue(!lines.any { it == "[run] fact 1" })
+        assertEquals("[run] fact ${ProjectMemory.MAX_FACTS + 10}", lines.last())
     }
 
     @Test
